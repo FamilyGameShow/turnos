@@ -1,4 +1,5 @@
-<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Ficha SENDA - PSG NOC</title>
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Ficha SENDA - PSG NOC</title>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -9,75 +10,152 @@ window.addEventListener('DOMContentLoaded',async()=>{
  if(!nro){document.getElementById('lblNro').innerText='NUEVO';return;}
  document.getElementById('lblNro').innerText=nro;
  let snap=await getDoc(doc(db,"pacientes_senda",nro));
- if(snap.exists()){let d=snap.data();for(let k in d){let el=document.getElementById(k);if(el){if(el.type==='checkbox')el.checked=d[k];else el.value=d[k]||'';}}}
+ if(snap.exists()){let d=snap.data();for(let k in d){let el=document.getElementById(k);if(el){if(el.type==='checkbox'){el.checked=d[k]; if(el.checked) el.closest('.check')?.classList.add('on');}else el.value=d[k]||'';}}}
 });
 window.guardar=async()=>{
- let data={};document.querySelectorAll('[id]').forEach(el=>{if(el.type==='checkbox')data[el.id]=el.checked;else if(el.id)data[el.id]=el.value;});
+ let data={};document.querySelectorAll('[id]').forEach(el=>{if(el.type==='checkbox')data[el.id]=el.checked;else if(el.id && el.tagName!=='BUTTON' && el.tagName!=='DIV' && el.tagName!=='SPAN')data[el.id]=el.value;});
  let id=document.getElementById('nro_estudio').value||nro||Date.now().toString().slice(-6);
  data.estado=document.getElementById('estado').value;data.ultima=new Date().toISOString();
  await setDoc(doc(db,"pacientes_senda",id),data,{merge:true});
  alert('Ficha guardada '+id+' Estado:'+data.estado);
 };
-window.tab=(t)=>{document.querySelectorAll('.tab').forEach(x=>x.style.display='none');document.getElementById('tab_'+t).style.display='block';document.querySelectorAll('.bt').forEach(b=>b.classList.remove('ac'));document.getElementById('bt_'+t).classList.add('ac');};
+window.tab=(t)=>{
+  document.querySelectorAll('.tab').forEach(x=>x.style.display='none');
+  document.getElementById('tab_'+t).style.display='block';
+  document.querySelectorAll('.bt').forEach(b=>b.classList.remove('ac'));
+  document.getElementById('bt_'+t).classList.add('ac');
+  document.getElementById('barra').style.width = t==='datos'?'25%':t==='tec'?'50%':t==='plata'?'75%':'100%';
+  window.scrollTo(0,0);
+};
+window.toggleCheck=(el)=>{ el.classList.toggle('on', el.querySelector('input').checked); };
 </script>
 <style>
-:root{--d:#0f172a;--c:#1e293b;--cy:#00f5d4;--g:#ffd166;--l:#334155}
-*{box-sizing:border-box;font-family:Segoe UI,sans-serif}body{background:var(--d);color:#fff;padding:8px;margin:0}
-.box{max-width:1000px;margin:0 auto;background:var(--c);border:1px solid var(--l);border-radius:12px;padding:12px}
-h1{color:var(--cy);font-size:1rem;text-align:center;margin:4px 0}
-.tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
-.bt{padding:7px 10px;border-radius:7px;border:1px solid var(--l);background:#0f172a;color:#94a3b8;font-weight:bold;font-size:0.7rem;cursor:pointer}
-.bt.ac{background:var(--cy);color:#000}
-.tab{display:none}table{width:100%;border-collapse:collapse;font-size:0.75rem}td{border:1px solid var(--l);padding:3px}
-.lb{background:#0f172a;color:var(--g);font-weight:bold;width:90px}input,select{width:100%;background:#0f172a;color:#fff;border:1px solid var(--l);border-radius:4px;padding:4px;font-size:0.75rem}
-.sv{width:100%;background:var(--cy);color:#000;border:none;padding:10px;border-radius:8px;font-weight:bold;margin-top:10px;cursor:pointer}
+*{box-sizing:border-box;font-family:system-ui,sans-serif}body{background:#0B0F0D;color:#fff;padding:0;margin:0}
+.box{max-width:460px;margin:0 auto;background:#0B0F0D;min-height:100dvh;padding:16px 16px 100px}
+.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.logo{width:48px;height:48px;background:#00C853;color:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;flex-shrink:0}
+.top b{font-size:17px}.top span{font-size:12px;color:#9FB3A8;display:block}
+.barraWrap{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:12px 0 16px}
+.barraWrap i{display:block;height:100%;background:#00E676;transition:width .3s;width:25%}
+.tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.bt{flex:1;min-width:78px;padding:11px 6px;border-radius:12px;border:2px solid #25332C;background:#151F1B;color:#B8C9C0;font-weight:800;font-size:11px;cursor:pointer;text-align:center}
+.bt.ac{background:#00E676;color:#000;border-color:#00E676}
+.tab{display:none}
+.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}
+.card h3{font-size:13px;letter-spacing:1.5px;color:#00E676;margin:0 0 12px}
+label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700;letter-spacing:.5px}
+input,select{width:100%;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;padding:14px;font-size:15px;outline:none}
+input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
+.fila{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.check{display:flex;align-items:center;gap:10px;background:#0B0F0D;border:2px solid #25332C;border-radius:14px;padding:13px;margin:6px 0;cursor:pointer;font-size:14px;font-weight:700}
+.check input{width:22px;height:22px;accent-color:#00E676;margin:0}
+.check.on{border-color:#00E676;background:#0A2E1F}
+.seccion-titulo{background:#1E3A8A;color:#93C5FD;text-align:center;font-weight:900;padding:10px;border-radius:12px;font-size:13px;margin:14px 0 6px}
+.seccion-roja{background:#DC2626;color:#fff;text-align:center;font-weight:900;padding:10px;border-radius:12px;font-size:12px;margin-bottom:10px}
+.sv{width:100%;background:#00E676;color:#000;border:none;padding:17px;border-radius:16px;font-weight:900;margin-top:14px;cursor:pointer;font-size:16px;box-shadow:0 6px 20px rgba(0,230,118,.35)}
+.links{text-align:center;margin-top:14px;font-size:13px}
+.links a{color:#00E676;text-decoration:none}
 </style></head><body><div class="box">
-<h1>FICHA SENDA COMUNIDAD - N° <span id="lblNro"></span> - PSG NOC</h1>
+<div class="top"><div class="logo">S</div><div><b>FICHA SENDA - N° <span id="lblNro"></span></b><span>PSG NOC • La Plata</span></div></div>
+<div class="barraWrap"><i id="barra"></i></div>
 <div class="tabs">
-<button id="bt_datos" class="bt ac" onclick="tab('datos')">1.DATOS PACIENTE</button>
-<button id="bt_tec" class="bt" onclick="tab('tec')">2.TECNICO / ESTUDIO</button>
-<button id="bt_plata" class="bt" onclick="tab('plata')">3.PLATA SOLO VOS</button>
-<button id="bt_est" class="bt" onclick="tab('est')">4.ESTADO / INFORME</button>
+<button id="bt_datos" class="bt ac" onclick="tab('datos')">1. DATOS<br>PACIENTE</button>
+<button id="bt_tec" class="bt" onclick="tab('tec')">2. TÉCNICO<br>ESTUDIO</button>
+<button id="bt_plata" class="bt" onclick="tab('plata')">3. PLATA<br>SOLO VOS</button>
+<button id="bt_est" class="bt" onclick="tab('est')">4. ESTADO<br>INFORME</button>
 </div>
+
 <div id="tab_datos" class="tab" style="display:block">
-<table>
-<tr><td class="lb">APELLIDOS</td><td colspan="2"><input id="apellidos"></td><td class="lb">NOMBRES</td><td colspan="2"><input id="nombres"></td><td class="lb">DNI</td><td><input id="dni"></td></tr>
-<tr><td class="lb">ESTUDIO</td><td><select id="tipo_estudio"><option>PSG NOC</option><option>EEG 1H</option><option>APNEAS 6HS</option><option>POLI DOM 6HS</option></select></td><td class="lb">N°</td><td><input id="nro_estudio"></td><td class="lb">FECHA</td><td><input id="fecha" type="date"></td><td class="lb">HORA</td><td><input id="hora" value="23:00"></td></tr>
-<tr><td class="lb">OBRA SOCIAL</td><td><input id="obra_social" value="IOMA"></td><td class="lb">N° AFIL</td><td colspan="2"><input id="nro_afiliado"></td><td class="lb">TEL</td><td colspan="2"><input id="telefono"></td></tr>
-<tr><td class="lb">F.NAC</td><td><input id="fecha_nac" type="date"></td><td class="lb">EDAD</td><td><input id="edad"></td><td class="lb">LOCALIDAD</td><td colspan="3"><input id="localidad"></td></tr>
-<tr><td class="lb">DOMICILIO</td><td colspan="4"><input id="domicilio"></td><td class="lb">LUGAR</td><td colspan="2"><select id="lugar"><option>SENDA</option><option>DOMICILIO</option></select></td></tr>
-<tr><td class="lb">MED SOL</td><td colspan="2"><input id="med_solicitante" value="DIAZ BASANTA"></td><td class="lb">DIAGNOSTICO</td><td colspan="4"><input id="diagnostico"></td></tr>
-<tr><td class="lb">MEDICACION</td><td colspan="4"><input id="medicacion"></td><td class="lb">TECNICO</td><td colspan="2"><select id="tecnico"><option>SEBASTIAN</option><option>MARIEL</option></select></td></tr>
-<tr><td class="lb">OBS</td><td colspan="7"><input id="observacion"></td></tr>
-</table>
+<div class="card"><h3>👤 PACIENTE</h3>
+<label>APELLIDOS</label><input id="apellidos" placeholder="Ej: Pérez">
+<label>NOMBRES</label><input id="nombres" placeholder="Ej: Juan Carlos">
+<label>DNI</label><input id="dni" placeholder="Ej: 34.567.890">
 </div>
+<div class="card"><h3>📋 ESTUDIO</h3>
+<div class="fila"><div><label>ESTUDIO</label><select id="tipo_estudio"><option>PSG NOC</option><option>EEG 1H</option><option>APNEAS 6HS</option><option>POLI DOM 6HS</option></select></div><div><label>N° ESTUDIO</label><input id="nro_estudio" placeholder="Ej: 1376"></div></div>
+<div class="fila"><div><label>FECHA</label><input id="fecha" type="date"></div><div><label>HORA</label><input id="hora" value="23:00"></div></div>
+<label>LUGAR</label><select id="lugar"><option>SENDA</option><option>DOMICILIO</option></select>
+</div>
+<div class="card"><h3>🏥 OBRA SOCIAL / CONTACTO</h3>
+<label>OBRA SOCIAL</label><input id="obra_social" value="IOMA">
+<label>N° AFILIADO</label><input id="nro_afiliado">
+<label>TELÉFONO</label><input id="telefono" placeholder="Ej: 221 123-4567">
+<div class="fila"><div><label>F. NACIMIENTO</label><input id="fecha_nac" type="date"></div><div><label>EDAD</label><input id="edad"></div></div>
+<label>LOCALIDAD</label><input id="localidad" placeholder="Ej: La Plata">
+<label>DOMICILIO</label><input id="domicilio">
+</div>
+<div class="card"><h3>🩺 MÉDICO</h3>
+<label>MÉDICO SOLICITANTE</label><input id="med_solicitante" value="DIAZ BASANTA">
+<label>DIAGNÓSTICO</label><input id="diagnostico" placeholder="Ej: Apnea, ronquidos">
+<label>MEDICACIÓN</label><input id="medicacion" placeholder="Ej: Enalapril a la noche">
+<label>TÉCNICO</label><select id="tecnico"><option>SEBASTIAN</option><option>MARIEL</option></select>
+<label>OBSERVACIONES</label><input id="observacion" placeholder="Algo que haya que saber">
+</div>
+<button class="sv" onclick="tab('tec')">Continuar a Técnico →</button>
+</div>
+
 <div id="tab_tec" class="tab">
-<table>
-<tr><td class="lb">COLABORACION</td><td><select id="colaboracion"><option>BUENA</option><option>REGULAR</option><option>MALA</option><option>NO COLABORA</option></select></td><td class="lb">MONTAJE</td><td><input id="montaje" value="PROTOCOLO 3"></td><td class="lb">PORCIONES</td><td><input id="porciones" placeholder="22hs"></td><td class="lb">NOCHE</td><td><input id="noche" placeholder="LUNES NOCHE"></td></tr>
-<tr><td colspan="8" style="background:#0f172a;color:#ffd166;text-align:center;font-weight:bold">OTROS - SI NO - POR SAHOS</td></tr>
-<tr><td>URGENTE <input id="chk_urgente" type="checkbox"></td><td>EKG <input id="chk_ekg" type="checkbox"></td><td>F.A. <input id="chk_fa" type="checkbox"></td><td>OXIMETRIA <input id="chk_oximetria" type="checkbox" checked></td><td>EMG <input id="chk_emg" type="checkbox"></td><td>EOG <input id="chk_eog" type="checkbox"></td><td>TORAX <input id="chk_torax" type="checkbox" checked></td><td>ABDOMEN <input id="chk_abdomen" type="checkbox" checked></td></tr>
-<tr><td>RONQUIDOS <input id="chk_ronquidos" type="checkbox" checked></td><td>HIPERNEA <input id="chk_hipernea" type="checkbox" checked></td><td>PESO <input id="chk_peso" type="checkbox"></td><td>TALLA <input id="chk_talla" type="checkbox"></td><td>FOTO <input id="chk_foto" type="checkbox"></td><td>MAIL <input id="chk_mail" type="checkbox" checked></td><td>INFORMA <input id="informa" value="FITO" style="width:60px"></td><td></td></tr>
-<tr><td colspan="8" style="background:#1e3a8a;color:#93c5fd;font-weight:bold">NIÑOS</td></tr>
-<tr><td class="lb">EDAD GEST</td><td><input id="edad_gestacional"></td><td class="lb">PARTO?</td><td><input id="parto"></td><td class="lb">PESO NACER</td><td><input id="peso_nacer"></td><td class="lb">TALLA NACER</td><td><input id="talla_nacer"></td></tr>
-<tr><td class="lb">OXIGENO</td><td><input id="oxigeno"></td><td class="lb">PESO ACT</td><td><input id="peso_actual"></td><td class="lb">TALLA ACT</td><td><input id="talla_actual"></td><td colspan="2"></td></tr>
-</table>
+<div class="card"><h3>🛠️ ESTUDIO - TÉCNICO</h3>
+<label>COLABORACIÓN</label><select id="colaboracion"><option>BUENA</option><option>REGULAR</option><option>MALA</option><option>NO COLABORA</option></select>
+<label>MONTAJE</label><input id="montaje" value="PROTOCOLO 3">
+<div class="fila"><div><label>PORCIONES</label><input id="porciones" placeholder="22hs"></div><div><label>NOCHE</label><input id="noche" placeholder="LUNES NOCHE"></div></div>
 </div>
+<div class="card"><h3>✅ ¿QUÉ SE HIZO? - TILDÁ LO QUE VA</h3>
+<label class="check" onclick="toggleCheck(this)">URGENTE <input id="chk_urgente" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">EKG <input id="chk_ekg" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">F.A. <input id="chk_fa" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">OXIMETRÍA <input id="chk_oximetria" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">EMG <input id="chk_emg" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">EOG <input id="chk_eog" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">TÓRAX <input id="chk_torax" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">ABDOMEN <input id="chk_abdomen" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">RONQUIDOS <input id="chk_ronquidos" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">HIPERNEA <input id="chk_hipernea" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">PESO <input id="chk_peso" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">TALLA <input id="chk_talla" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">FOTO <input id="chk_foto" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
+<label class="check" onclick="toggleCheck(this)">MAIL <input id="chk_mail" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
+<label>INFORMA</label><input id="informa" value="FITO">
+</div>
+<div class="card"><h3>👶 NIÑOS - SOLO SI ES NIÑO</h3>
+<div class="seccion-titulo">NIÑOS</div>
+<div class="fila"><div><label>EDAD GESTACIONAL</label><input id="edad_gestacional"></div><div><label>PARTO?</label><input id="parto"></div></div>
+<div class="fila"><div><label>PESO AL NACER</label><input id="peso_nacer"></div><div><label>TALLA AL NACER</label><input id="talla_nacer"></div></div>
+<label>OXÍGENO</label><input id="oxigeno">
+<div class="fila"><div><label>PESO ACTUAL</label><input id="peso_actual"></div><div><label>TALLA ACTUAL</label><input id="talla_actual"></div></div>
+</div>
+<button class="sv" onclick="guardar()">💾 GUARDAR Y SEGUIR → PLATA</button>
+<button class="sv" style="background:#25332C;color:#fff;box-shadow:none" onclick="tab('datos')">← Volver a Datos</button>
+</div>
+
 <div id="tab_plata" class="tab">
-<div style="background:#dc2626;color:#fff;padding:5px;border-radius:6px;text-align:center;font-weight:bold;margin-bottom:6px">SOLO VISIBLE ADMIN - sbproducciones@gmail.com</div>
-<table>
-<tr><td class="lb">TOTAL</td><td><input id="plata_total" type="number"></td><td class="lb">EFECTIVO</td><td><input id="plata_efectivo" type="number"></td><td class="lb">DIFERENCIAL</td><td><input id="plata_diferencial" type="number"></td></tr>
-<tr><td class="lb">TIPO COBRO</td><td><select id="tipo_cobro"><option>EFECTIVO ADELANTO</option><option>TRANSFERENCIA</option><option>OS</option><option>DOMICILIO MIO</option></select></td><td class="lb">MARIEL</td><td><input id="plata_mariel" type="number"></td><td class="lb">SEBA</td><td><input id="plata_seba" type="number"></td></tr>
-<tr><td class="lb">DIAZ</td><td><input id="plata_diaz" type="number"></td><td class="lb">SALDO</td><td><input id="plata_saldo"></td><td class="lb">NOTA</td><td><input id="nota_plata" placeholder="me quedo con efectivo"></td></tr>
-</table>
+<div class="seccion-roja">🔒 SOLO VISIBLE ADMIN - sbproducciones@gmail.com</div>
+<div class="card"><h3>💰 PLATA</h3>
+<div class="fila"><div><label>TOTAL</label><input id="plata_total" type="number" placeholder="0"></div><div><label>EFECTIVO</label><input id="plata_efectivo" type="number" placeholder="0"></div></div>
+<label>DIFERENCIAL</label><input id="plata_diferencial" type="number" placeholder="0">
+<label>TIPO DE COBRO</label><select id="tipo_cobro"><option>EFECTIVO ADELANTO</option><option>TRANSFERENCIA</option><option>OS</option><option>DOMICILIO MIO</option></select>
 </div>
+<div class="card"><h3>👥 REPARTO</h3>
+<div class="fila"><div><label>MARIEL</label><input id="plata_mariel" type="number" placeholder="0"></div><div><label>SEBA</label><input id="plata_seba" type="number" placeholder="0"></div></div>
+<div class="fila"><div><label>DÍAZ</label><input id="plata_diaz" type="number" placeholder="0"></div><div><label>SALDO</label><input id="plata_saldo" placeholder="0"></div></div>
+<label>NOTA</label><input id="nota_plata" placeholder="me quedo con efectivo">
+</div>
+<button class="sv" onclick="guardar()">💾 GUARDAR PLATA</button>
+<button class="sv" style="background:#25332C;color:#fff;box-shadow:none" onclick="tab('tec')">← Volver a Técnico</button>
+</div>
+
 <div id="tab_est" class="tab">
-<table>
-<tr><td class="lb">ESTADO</td><td><select id="estado"><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option></select></td><td class="lb">FALTA</td><td><select id="falta_papeles"><option>OK</option><option>FALTA AUTORIZACION</option><option>FALTA FIRMA</option><option>AFILIADO NO DISP</option></select></td><td class="lb">N° ATI</td><td><input id="nro_ati"></td></tr>
-<tr><td class="lb">LINK ATI</td><td colspan="3"><input id="link_ati"></td><td colspan="2"><button onclick="window.open(document.getElementById('link_ati').value,'_blank')" style="width:100%;background:#3b82f6;color:#fff;border:none;padding:4px;border-radius:4px">ABRIR ATI</button></td></tr>
-<tr><td class="lb">INFORME URL</td><td colspan="5"><input id="informe_url"></td></tr>
-</table>
+<div class="card"><h3>📊 ESTADO / INFORME</h3>
+<label>ESTADO</label><select id="estado"><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option></select>
+<label>FALTA</label><select id="falta_papeles"><option>OK</option><option>FALTA AUTORIZACION</option><option>FALTA FIRMA</option><option>AFILIADO NO DISP</option></select>
+<label>N° ATI</label><input id="nro_ati" placeholder="Ej: 1376">
+<label>LINK ATI</label><input id="link_ati" placeholder="Pegá el link">
+<button class="sv" style="background:#3B82F6" onclick="window.open(document.getElementById('link_ati').value,'_blank')">🔗 ABRIR ATI</button>
+<label>INFORME URL</label><input id="informe_url" placeholder="Pegá el link del informe">
+</div>
 <button class="sv" style="background:#25D366" onclick="guardar()">💾 GUARDAR Y CAMBIAR ESTADO</button>
 </div>
+
 <button class="sv" onclick="guardar()">💾 GUARDAR FICHA COMPLETA</button>
-<div style="text-align:center;margin-top:6px"><a href="admin_auto.html" style="color:#00f5d4;font-size:0.75rem">← Admin Auto</a> | <a href="lista_mensual.html" style="color:#ffd166;font-size:0.75rem">Lista Mensual →</a></div>
+<div class="links"><a href="admin_auto.html">← Admin Auto</a> | <a href="lista_mensual.html">Lista Mensual →</a></div>
 </div></body></html>
