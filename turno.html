@@ -8,37 +8,39 @@
 <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui;background:#f6f6f6;color:#111;display:flex;justify-content:center;padding:0}
-.app{width:100%;max-width:460px;background:#fff;min-height:100dvh;padding:20px 18px 100px;position:relative}
-.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.logo{width:44px;height:44px;background:#00a651;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900}
-.top b{font-size:18px}
-.top span{font-size:12px;color:#777;display:block}
-.barra{height:6px;background:#eee;border-radius:20px;overflow:hidden;margin:10px 0 18px}
-.barra i{display:block;height:100%;background:#00a651;transition:width .3s}
-.paso-label{font-size:12px;color:#888;letter-spacing:1px;margin-bottom:6px}
-h1{font-size:24px;line-height:1.2;margin-bottom:6px}
-h1 span{color:#00a651}
-.sub{color:#666;font-size:14px;line-height:1.5;margin-bottom:16px}
-.opcion{width:100%;text-align:left;background:#fff;border:2px solid #eee;border-radius:16px;padding:16px;margin:8px 0;cursor:pointer;display:flex;gap:12px;align-items:center}
-.opcion.sel{border-color:#00a651;background:#f0fff7}
-.opcion .ico{font-size:28px}
-.opcion b{font-size:16px;display:block}
-.opcion small{color:#777;font-size:13px}
+body{font-family:system-ui;background:#0B0F0D;color:#fff;display:flex;justify-content:center;padding:0}
+.app{width:100%;max-width:460px;background:#0B0F0D;min-height:100dvh;padding:20px 18px 100px;position:relative}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:14px;background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:12px}
+.logo{width:48px;height:48px;background:#00C853;color:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;box-shadow:0 0 0 3px rgba(0,200,83,.25)}
+.top b{font-size:18px;color:#fff}
+.top span{font-size:12px;color:#9FB3A8;display:block}
+.barra{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:14px 0 20px}
+.barra i{display:block;height:100%;background:#00E676;transition:width .3s}
+.paso-label{font-size:11px;color:#00E676;letter-spacing:2px;font-weight:800;margin-bottom:8px}
+h1{font-size:26px;line-height:1.15;margin-bottom:8px;color:#fff}
+h1 span{color:#00E676}
+.sub{color:#B8C9C0;font-size:14px;line-height:1.5;margin-bottom:18px}
+.opcion{width:100%;text-align:left;background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:18px;margin:10px 0;cursor:pointer;display:flex;gap:14px;align-items:center}
+.opcion.sel{border-color:#00E676;background:#0A2E1F;box-shadow:0 0 0 2px rgba(0,230,118,.3)}
+.opcion .ico{font-size:30px;background:#1F2E28;width:54px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center}
+.opcion b{font-size:16px;display:block;color:#fff}
+.opcion small{color:#9FB3A8;font-size:13px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.chip{padding:14px;border:2px solid #eee;border-radius:14px;text-align:center;cursor:pointer;font-weight:700;background:#fff}
-.chip.sel{border-color:#00a651;background:#00a651;color:#fff}
-.chip.off{opacity:.35;text-decoration:line-through}
-input{width:100%;padding:15px;border:2px solid #eee;border-radius:14px;font-size:16px;margin:8px 0;outline:none}
-input:focus{border-color:#00a651}
-.btn{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:460px;padding:14px;background:#fff;border-top:1px solid #eee;display:flex;gap:10px}
-.btn button{flex:1;padding:16px;border-radius:14px;border:0;font-weight:900;font-size:16px;cursor:pointer}
-.btn .back{background:#eee;color:#333}
-.btn .next{background:#00a651;color:#fff}
-.btn .next:disabled{background:#ccc}
-.resumen{background:#f7f7f7;border-radius:16px;padding:16px;margin:12px 0;line-height:1.7;font-size:15px}
-.resumen b{color:#111}
-.alerta{background:#fff7e0;border:1px solid #ffd700;border-radius:14px;padding:14px;font-size:13px;line-height:1.5;color:#555;margin-top:12px}
+.chip{padding:16px 10px;border:2px solid #25332C;border-radius:16px;text-align:center;cursor:pointer;font-weight:800;background:#151F1B;color:#fff;font-size:15px}
+.chip small{font-weight:400;color:#9FB3A8;display:block;font-size:11px;margin-top:3px}
+.chip.sel{border-color:#00E676;background:#00C853;color:#000}
+.chip.sel small{color:#000}
+input{width:100%;padding:16px;border:2px solid #25332C;border-radius:16px;font-size:16px;margin:8px 0;outline:none;background:#151F1B;color:#fff}
+input::placeholder{color:#7A8A82}
+input:focus{border-color:#00E676;background:#0A2E1F}
+.btn{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:460px;padding:14px;background:#0B0F0D;border-top:1px solid #25332C;display:flex;gap:10px}
+.btn button{flex:1;padding:17px;border-radius:16px;border:0;font-weight:900;font-size:16px;cursor:pointer}
+.btn .back{background:#25332C;color:#fff}
+.btn .next{background:#00E676;color:#000;font-size:17px;box-shadow:0 6px 20px rgba(0,230,118,.35)}
+.btn .next:disabled{background:#25332C;color:#666;box-shadow:none}
+.resumen{background:#151F1B;border:1px solid #00E676;border-radius:16px;padding:16px;margin:12px 0;line-height:1.8;font-size:15px;color:#fff}
+.resumen b{color:#00E676}
+.alerta{background:#2A2200;border:1px solid #FFD700;border-radius:14px;padding:14px;font-size:13px;line-height:1.5;color:#FFE082;margin-top:12px}
 .ok{font-size:52px;text-align:center}
 </style>
 </head>
