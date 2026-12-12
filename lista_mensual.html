@@ -5,5 +5,67 @@ import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/fi
 const firebaseConfig={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(firebaseConfig);const db=getFirestore(app);let todos=[];
 window.addEventListener('DOMContentLoaded',()=>{let mes=document.getElementById('filtroMes');mes.value=new Date().toISOString().slice(0,7);onSnapshot(collection(db,"pacientes_senda"),snap=>{todos=[];snap.forEach(d=>todos.push({id:d.id,...d.data()}));render();});});
-window.render=function(){let mes=document.getElementById('filtroMes').value;let estado=document.getElementById('filtroEstado').value;let rol=document.getElementById('filtroRol').value;let tbody=document.getElementById('tbody');tbody.innerHTML="";let filtrados=todos.filter(p=>{if(mes&&p.fecha&&!p.fecha.startsWith(mes))return false;if(estado&&p.estado!==estado)return false;if(rol==='TECNICO'&&p.estado==='FINALIZADO')return false;if(rol==='INFORMANTE'&&(p.estado!=='A_INFORMAR'&&p.estado!=='INFORMADO'))return false;return true;});let total=0;filtrados.sort((a,b)=>a.fecha.localeCompare(b.fecha));filtrados.forEach(p=>{let tr=document.createElement('tr');let color=p.estado==='NUEVO'?'#fbbf24':p.estado==='A_INFORMAR'?'#38bdf8':p.estado==='FINALIZADO'?'#4ade80':'#94a3b8';tr.innerHTML=`<td><a href="ficha.html?id=${p.id}" style="color:#00f5d4;font-weight:bold">${p.nro_estudio||p.id}</a></td><td>${p.fecha||''} ${p.hora||''}</td><td>${(p.apellidos||'')+' '+(p.nombres||'')}</td><td>${p.noche||''}</td><td><span style="background:${color};color:#000;padding:2px 6px;border-radius:4px;font-size:0.7rem;font-weight:bold">${p.estado||'NUEVO'}</span></td><td class="solo-admin">${p.plata_total||''}</td><td>${p.tipo_estudio||''}</td><td>${p.lugar||'SENDA'}</td>`;tbody.appendChild(tr);total+=Number(p.plata_total||0);});document.getElementById('totales').innerText=`Total mes: $${total.toLocaleString()} | Cant pacientes: ${filtrados.length} | Lun/Mar/Jue noche`;}
-</script><style>:root{--dark:#0f172a;--card:#1e293b;--cyan:#00f5d4;--gold:#ffd166;--line:#334155}*{box-sizing:border-box;font-family:sans-serif}body{background:var(--dark);color:#fff;padding:10px;margin:0}.container{max-width:1100px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}table{width:100%;border-collapse:collapse;font-size:0.7rem}th,td{border:1px solid var(--line);padding:4px}th{background:#0f172a;color:var(--gold)}#totales{background:#0f172a;padding:8px;border-radius:6px;margin-top:8px;font-weight:bold;color:var(--gold)}</style></head><body><div class="container"><h1 style="color:var(--cyan);text-align:center;font-size:1rem">📊 LISTA MENSUAL - Solo Lun Mar Jue Noche + Plata (Solo vos)</h1><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><input type="month" id="filtroMes" onchange="render()"><select id="filtroEstado" onchange="render()"><option value="">Todos estados</option><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option></select><select id="filtroRol" onchange="render()"><option value="ADMIN">ADMIN ve todo y plata</option><option value="TECNICO">TECNICO solo activos</option><option value="INFORMANTE">INFORMANTE solo A_INFORMAR</option></select><button onclick="render()" style="padding:6px 10px;background:var(--cyan);border:none;border-radius:6px;font-weight:bold">Filtrar</button></div><table><thead><tr><th>N°</th><th>Fecha Hora</th><th>Paciente</th><th>Noche</th><th>Estado</th><th>$Total</th><th>Tipo</th><th>Lugar</th></tr></thead><tbody id="tbody"></tbody></table><div id="totales"></div><div style="text-align:center;margin-top:8px"><a href="admin_auto.html" style="color:var(--cyan)">Admin Auto</a> | <a href="ficha.html" style="color:var(--gold)">Ficha</a></div></div></body></html>
+window.render=function(){
+  let mes=document.getElementById('filtroMes').value;
+  let estado=document.getElementById('filtroEstado').value;
+  let rol=document.getElementById('filtroRol').value;
+  let cont=document.getElementById('lista');cont.innerHTML="";
+  let filtrados=todos.filter(p=>{if(mes&&p.fecha&&!p.fecha.startsWith(mes))return false;if(estado&&p.estado!==estado)return false;if(rol==='TECNICO'&&p.estado==='FINALIZADO')return false;if(rol==='INFORMANTE'&&(p.estado!=='A_INFORMAR'&&p.estado!=='INFORMADO'))return false;return true;});
+  let total=0;filtrados.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+  if(!filtrados.length){ cont.innerHTML=`<div class="vacio">No hay pacientes con ese filtro.<br><span>Probá cambiar el mes o el estado.</span></div>`; }
+  filtrados.forEach(p=>{
+    let color = p.estado==='NUEVO' ? '#FFD700' : p.estado==='A_INFORMAR' ? '#38BDF8' : p.estado==='FINALIZADO' ? '#00E676' : p.estado==='FALTA_PAPELES' ? '#FF6B6B' : '#9FB3A8';
+    let bg = p.estado==='NUEVO' ? 'background:#2A2200;color:#FFD700;border:1px solid #FFD700' : p.estado==='A_INFORMAR' ? 'background:#0A1E2E;color:#38BDF8;border:1px solid #38BDF8' : p.estado==='FINALIZADO' ? 'background:#0A2E1F;color:#00E676;border:1px solid #00E676' : 'background:#1F2E28;color:#fff;border:1px solid #25332C';
+    let div=document.createElement('div'); div.className='card';
+    div.innerHTML=`<div class="card-top"><a href="ficha.html?id=${p.id}" class="nro">N° ${p.nro_estudio||p.id}</a><span class="badge" style="${bg}">${p.estado||'NUEVO'}</span></div>
+    <b class="nombre">${(p.apellidos||'')+' '+(p.nombres||'')}</b>
+    <div class="meta">📅 ${p.fecha||'-'} &nbsp; 🕐 ${p.hora||''} &nbsp; 🌙 ${p.noche||''}</div>
+    <div class="meta">📋 ${p.tipo_estudio||''} &nbsp; • &nbsp; 📍 ${p.lugar||'SENDA'}</div>
+    <div class="meta plata">💰 Total: $${Number(p.plata_total||0).toLocaleString()}</div>
+    <a href="ficha.html?id=${p.id}" class="btn-ver">Ver ficha →</a>`;
+    cont.appendChild(div);
+    total+=Number(p.plata_total||0);
+  });
+  document.getElementById('totales').innerHTML=`<div class="tot-card"><span>Total mes</span><b>$${total.toLocaleString()}</b></div><div class="tot-card"><span>Pacientes</span><b>${filtrados.length}</b></div><div class="tot-card"><span>Turnos</span><b>Lun / Mar / Jue noche</b></div>`;
+}
+</script>
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}body{background:#0B0F0D;color:#fff;padding:0;margin:0}
+.container{max-width:460px;margin:0 auto;background:#0B0F0D;min-height:100dvh;padding:16px 14px 40px}
+.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.logo{width:48px;height:48px;background:#00C853;color:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900}
+.top b{font-size:17px}.top span{font-size:12px;color:#9FB3A8;display:block}
+.filtros{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:14px;margin-bottom:14px}
+.filtros label{font-size:11px;color:#9FB3A8;font-weight:800;letter-spacing:1px;display:block;margin:10px 0 4px}
+.filtros label:first-child{margin-top:0}
+input,select{width:100%;padding:14px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;font-size:15px;outline:none}
+input:focus,select:focus{border-color:#00E676}
+.btn-filtrar{width:100%;padding:15px;background:#00E676;color:#000;border:0;border-radius:14px;font-weight:900;font-size:15px;margin-top:12px;cursor:pointer;box-shadow:0 6px 20px rgba(0,230,118,.25)}
+#totales{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}
+.tot-card{background:#111A16;border:1px solid #1F2E28;border-radius:14px;padding:12px;text-align:center}
+.tot-card span{font-size:11px;color:#9FB3A8;display:block}
+.tot-card b{font-size:15px;color:#FFD700}
+.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}
+.card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.nro{color:#00E676;font-weight:900;font-size:16px;text-decoration:none}
+.badge{padding:5px 10px;border-radius:20px;font-size:11px;font-weight:900}
+.nombre{font-size:17px;display:block;margin:8px 0 4px}
+.meta{font-size:13px;color:#B8C9C0;line-height:1.6}
+.meta.plata{color:#FFD700;font-weight:800;margin-top:6px}
+.btn-ver{display:block;text-align:center;background:#25332C;color:#fff;padding:12px;border-radius:12px;text-decoration:none;font-weight:800;font-size:14px;margin-top:12px}
+.vacio{background:#151F1B;border:2px dashed #25332C;border-radius:16px;padding:18px;text-align:center;color:#B8C9C0;line-height:1.5}
+.vacio span{font-size:12px;color:#7A8A82}
+.links{text-align:center;margin-top:16px;font-size:13px}
+.links a{color:#00E676;text-decoration:none}
+</style></head><body><div class="container">
+<div class="top"><div class="logo">📊</div><div><b>Lista Mensual - SENDA</b><span>Solo Lun / Mar / Jue Noche + Plata</span></div></div>
+<div class="filtros">
+<label>MES</label><input type="month" id="filtroMes" onchange="render()">
+<label>ESTADO</label><select id="filtroEstado" onchange="render()"><option value="">Todos los estados</option><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option></select>
+<label>¿QUIÉN LO MIRA?</label><select id="filtroRol" onchange="render()"><option value="ADMIN">ADMIN - ve todo y plata</option><option value="TECNICO">TECNICO - solo activos</option><option value="INFORMANTE">INFORMANTE - solo A_INFORMAR</option></select>
+<button class="btn-filtrar" onclick="render()">Filtrar →</button>
+</div>
+<div id="totales"></div>
+<div id="lista"></div>
+<div class="links"><a href="admin_auto.html">Admin Auto</a> | <a href="ficha.html">Ficha</a> | <a href="admin_turnos.html">Admin Turnos</a></div>
+</div></body></html>
