@@ -8,18 +8,44 @@ const BASE="https://familygameshow.github.io/turnos";
 let pacientes=[], bloqueos=[], habilitaciones=[], mesActual=new Date(); mesActual.setDate(1); mesActual.setHours(12,0,0,0);
 let seleccionado=null;
 let CONFIG={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000,fee_eeg:10000,fee_basal:20000,fee_respi:40000,informa:20000};
+let OBRAS=[
+  {nombre:'IOMA', cubreBase:'DIFERENCIAL', cubreDom:'NO'},
+  {nombre:'OSPE', cubreBase:'TODO', cubreDom:'NO'},
+  {nombre:'OSPRERA', cubreBase:'NADA', cubreDom:'NO'},
+  {nombre:'OSDE', cubreBase:'TODO', cubreDom:'SI'},
+  {nombre:'PARTICULAR', cubreBase:'NADA', cubreDom:'NO'},
+];
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function esPasado(d){let hoy=new Date(); hoy.setHours(0,0,0,0); let x=new Date(d); x.setHours(0,0,0,0); return x<hoy;}
-// Cuánto tiene que pagar el paciente - se calcula solo al confirmar
+function buscarOS(nombre){ let os=(nombre||'').toUpperCase(); return OBRAS.find(o=>os.includes(o.nombre)); }
+// Cálculo FINAL - Solo lo que sabemos. Lo que paga la OS a Díaz es XXX, no se pone.
 function calcularDebePagar(p){
-  let os=(p.obra_social||'').toUpperCase();
-  let esIOMA=os.includes('IOMA');
+  let os=(p.obra_social||'').toUpperCase().trim();
   let esEEG=(p.tipo_estudio||'').includes('EEG');
   let esResp=(p.tipo_estudio||'').includes('RESPIRATORIO') || (p.tipo_estudio||'').includes('APNEAS') || (p.tipo_estudio||'').includes('6HS');
   let esDom=p.es_domicilio || (p.tipo_estudio||'').includes('DOMICILIO');
-  let base = esEEG ? CONFIG.eeg : esResp ? (esIOMA?CONFIG.ioma:CONFIG.respi) : (esIOMA?CONFIG.ioma:CONFIG.basal);
+  if(esEEG && os && !os.includes('PARTICULAR') && os!=='') return {total:null, mensaje:'EEG SOLO PARTICULAR - No se hace por obra social'};
+  if(!os) return {total:null, mensaje:'A CONFIRMAR - Sin OS, llená la ficha'};
+  let regla=buscarOS(os);
+  if(!regla) return {total:null, mensaje:'A CONFIRMAR SEGÚN OBRA SOCIAL - Llená la ficha'};
   let extraDom = esDom ? (esResp?CONFIG.dom_respi:CONFIG.dom_basal) : 0;
-  return {base, extraDom, total: base+extraDom, esIOMA, esDom};
+  if(regla.nombre==='IOMA'){
+    // IOMA: paciente paga 15k diferencial + domicilio. Base Díaz XXX (lo que le pague IOMA, no lo ponemos)
+    return {total:CONFIG.ioma+extraDom, base:CONFIG.ioma, baseDiaz:'XXX - Lo paga IOMA, no se sabe', extraDom, esIOMA:true, esDom, mensaje:`IOMA: $${CONFIG.ioma.toLocaleString()} diferencial + $${extraDom.toLocaleString()} domicilio. Base Díaz: XXX`};
+  }
+  if(regla.cubreBase==='TODO' && regla.cubreDom==='SI'){
+    // OSDE: cubre todo + domicilio. Paciente $0. Domicilio lo paga Díaz a Seba.
+    return {total:0, base:0, baseDiaz:'XXX - Lo paga OSDE', extraDom, esDom, mensaje:'OSDE cubre todo + domicilio. Paciente $0. Domicilio $'+extraDom.toLocaleString()+' lo paga Díaz a Seba'};
+  }
+  if(regla.cubreBase==='TODO'){
+    // OSPE: cubre base, paciente solo domicilio
+    return {total:extraDom, base:0, baseDiaz:'XXX - Lo paga OSPE', extraDom, esDom, mensaje:'OSPE cubre estudio. Pagás solo domicilio $'+extraDom.toLocaleString()};
+  }
+  if(regla.cubreBase==='NADA'){
+    let base = esEEG?CONFIG.eeg:esResp?CONFIG.respi:CONFIG.basal;
+    return {total:base+extraDom, base, baseDiaz:base, extraDom, esDom, mensaje:`${regla.nombre} no cubre, paga como particular $${(base+extraDom).toLocaleString()}`};
+  }
+  return {total:null, mensaje:'A CONFIRMAR'};
 }
 function slotsDelDia(fecha){
   let fISO=iso(fecha); let dow=fecha.getDay();
@@ -63,7 +89,7 @@ function render(){
     html+=`<div class="dia ${otroMes?'otro':''} ${pasado?'pasado':''} ${hab?'hab':''}"><div class="dia-head"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>${bloqueado && !hab?'<span style="color:#ff6b6b;font-size:10px">⛔ BLOQ</span>':''}${hab?'<span style="color:#00E676;font-size:10px">✅ HAB</span>':''}</div>`;
     if(bloqueado && !hab){ html+=`<div class="slot gris" onclick="abrirBloqueo('${fISO}')">⛔ BLOQUEADO<br><small>${bloqueado.motivo||''}</small></div>`; }
     else if(pasado){ html+=`<div class="slot gris">YA PASÓ</div>`; }
-    else if(slots.length===0){ html+=`<div class="slot gris">NO LABORABLE</div><button class="btn-mini" onclick="document.getElementById('habFecha').value='${fISO}';document.getElementById('habFecha').scrollIntoView()">+ Habilitar este día</button>`; }
+    else if(slots.length===0){ html+=`<div class="slot gris">NO LABORABLE</div><button class="btn-mini" onclick="document.getElementById('habFecha').value='${fISO}';document.getElementById('habFecha').scrollIntoView()">+ Habilitar</button>`; }
     else {
       slots.forEach(s=>{
         if(s.tipo==='BLOQ_RESP'){ html+=`<div class="slot gris">${s.h}<br><small>⛔ Bloqueado por RESP 23-05hs</small></div>`; return; }
@@ -71,14 +97,14 @@ function render(){
         if(pac){
           let col=pac.estado==='PENDIENTE'?'amarillo':'rojo';
           let calc=calcularDebePagar(pac);
-          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO - A CONVENIR` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
-          html+=`<button class="slot ${col}" onclick="abrirFicha('${pac.id}')">${label}<br><b>${(pac.nombre_paciente||'').split(' ')[0]}</b><br><small>${pac.diagnostico||''}</small><br><small>${pac.tipo_estudio||''}</small><br><small>💰 Paga: $${calc.total.toLocaleString()}</small><br><small>${pac.estado==='PENDIENTE'?'⚠️ CONFIRMAR':''}${pac.motivo_cancelacion?' - ❌ '+pac.motivo_cancelacion:''}${pac.motivo_mover?' - Pide mover':''}</small></button>`;
+          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
+          html+=`<button class="slot ${col}" onclick="abrirFicha('${pac.id}')">${label}<br><b>${(pac.nombre_paciente||'').split(' ')[0]}</b><br><small>${pac.diagnostico||''}</small><br><small>${calc.total!==null?'💰 Paga: $'+calc.total.toLocaleString():'💰 A CONFIRMAR'}</small></button>`;
         } else {
-          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO - A CONVENIR` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
+          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
           html+=`<button class="slot verde" onclick="nuevoPaciente('${fISO}','${s.h}','${s.tipo}')">${label}<br><small>LIBRE</small></button>`;
         }
       });
-      if(d.getDay()===0) html+=`<button class="btn-mini" onclick="nuevoPaciente('${fISO}','A CONVENIR','DOMICILIO')">+ Agregar otro domingo a mano</button>`;
+      if(d.getDay()===0) html+=`<button class="btn-mini" onclick="nuevoPaciente('${fISO}','A CONVENIR','DOMICILIO')">+ Agregar domingo a mano</button>`;
     }
     html+=`</div>`;
   }
@@ -94,58 +120,27 @@ window.abrirFicha=(id)=>{
   document.getElementById('modal').style.display='flex';
   document.getElementById('modalBody').innerHTML=`
   <h2>${p.nombre_paciente||p.nombre}</h2>
-  <p><b>Tipo:</b> ${p.tipo_estudio||''} ${p.es_domicilio?'🏠':''}</p>
-  <p><b>Motivo:</b> ${p.diagnostico||'—'}</p>
-  <p><b>Fecha:</b> ${p.fecha} <b>Hora:</b> ${p.hora}</p>
-  <p><b>Tel:</b> ${p.telefono||''}</p>
-  <p><b>Obra Social:</b> ${p.obra_social||'—'} ${p.nro_afiliado||''}</p>
-  <p><b>Estado:</b> ${p.estado||''}</p>
-  <div style="background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;margin:8px 0">
-    <b>💰 Paciente debe pagar: $${calc.total.toLocaleString()}</b><br>
-    <span style="font-size:13px">Base Díaz $${calc.base.toLocaleString()} + Domicilio Seba $${calc.extraDom.toLocaleString()}</span><br>
-    <span style="font-size:12px;color:#9FB3A8">Gana Díaz: $${calc.base.toLocaleString()} • Le queda: Base - Fee - Informa (se calcula en ficha después del estudio)</span>
-  </div>
-  <label>Obra social para calcular (si está mal, corregila acá):</label>
-  <input id="editOS" value="${p.obra_social||''}" placeholder="IOMA / PARTICULAR / OTRA">
-  <button class="btn-gris" onclick="guardarOS('${p.id}')">Guardar obra social y recalcular</button>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-    <button class="btn-verde" onclick="confirmar('${p.id}')">✅ CONFIRMAR + PDF + FICHA</button>
-    <button class="btn-amar" onclick="mover('${p.id}')">🔄 MOVER</button>
-    <button class="btn-azul" onclick="cambiar('${p.id}')">✏️ CAMBIAR - Ir a Ficha</button>
-    <button class="btn-rojo" onclick="borrar('${p.id}')">🗑️ BORRAR</button>
-  </div>
-  <label style="display:block;margin-top:12px">Mover a:</label>
-  <input id="nuevaFecha" type="date"><input id="nuevaHora" type="text" placeholder="Ej: 23hs">
-  <button class="btn-gris" onclick="aplicarMover()">Aplicar mover</button>
-  <button class="btn-gris" onclick="window.open('ficha.html?id=${p.id}','_blank')">📄 Abrir ficha completa</button>
-  <button class="btn-gris" onclick="window.open('pdf_turno.html?id=${p.id}','_blank')">📄 Ver PDF</button>
-  `;
+  <p><b>Tipo:</b> ${p.tipo_estudio||''}</p><p><b>Fecha:</b> ${p.fecha} <b>Hora:</b> ${p.hora}</p><p><b>Tel:</b> ${p.telefono||''}</p><p><b>Obra Social:</b> ${p.obra_social||'—'}</p><p><b>Estado:</b> ${p.estado||''}</p>
+  <div style="background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;margin:8px 0"><b>💰 Paciente paga: ${calc.total!==null?'$'+calc.total.toLocaleString():'A CONFIRMAR'}</b><br><span style="font-size:13px">${calc.mensaje}</span><br><span style="font-size:12px;color:#9FB3A8">Base Díaz: ${calc.baseDiaz||calc.base} • Gana Díaz ≠ Le queda Díaz (Le queda = Base - Fee - Informa)</span></div>
+  <label>Obra social:</label><input id="editOS" value="${p.obra_social||''}" placeholder="IOMA / PARTICULAR / OSDE / OSPE / OSPRERA">
+  <button class="btn-gris" onclick="guardarOS('${p.id}')">Guardar OS y recalcular</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-verde" onclick="confirmar('${p.id}')">✅ CONFIRMAR + PDF + FICHA</button><button class="btn-amar" onclick="mover('${p.id}')">🔄 MOVER</button><button class="btn-azul" onclick="cambiar('${p.id}')">✏️ Ficha</button><button class="btn-rojo" onclick="borrar('${p.id}')">🗑️ BORRAR</button></div>
+  <label style="display:block;margin-top:12px">Mover a:</label><input id="nuevaFecha" type="date"><input id="nuevaHora" type="text" placeholder="Ej: 23hs"><button class="btn-gris" onclick="aplicarMover()">Aplicar mover</button>
+  <button class="btn-gris" onclick="window.open('ficha.html?id=${p.id}','_blank')">📄 Ficha completa</button><button class="btn-gris" onclick="window.open('pdf_turno.html?id=${p.id}','_blank')">📄 PDF</button>`;
 };
-window.guardarOS=async(id)=>{
-  let os=document.getElementById('editOS').value;
-  await updateDoc(doc(db,"pacientes_senda",id),{obra_social:os});
-  cerrarModal();
-};
+window.guardarOS=async(id)=>{ let os=document.getElementById('editOS').value; await updateDoc(doc(db,"pacientes_senda",id),{obra_social:os}); cerrarModal(); };
 window.cerrarModal=()=>document.getElementById('modal').style.display='none';
 window.confirmar=async(id)=>{
   let p=pacientes.find(x=>x.id===id); if(!p) return;
   let calc=calcularDebePagar(p);
-  await updateDoc(doc(db,"pacientes_senda",id),{
-    estado:"CONFIRMADO",
-    plata_total: calc.total,
-    plata_base: calc.base,
-    plata_extra_domicilio: calc.extraDom,
-    plata_diferencial: calc.esIOMA?CONFIG.ioma:0,
-    debe_pagar_paciente: calc.total,
-    motivo_mover:'', motivo_cancelacion:''
-  });
+  await updateDoc(doc(db,"pacientes_senda",id),{estado:"CONFIRMADO",plata_total:calc.total,plata_base:calc.base,plata_base_diaz:calc.baseDiaz,plata_extra_domicilio:calc.extraDom,debe_pagar_paciente:calc.total,mensaje_costo:calc.mensaje,motivo_mover:'',motivo_cancelacion:''});
   cerrarModal();
-  let linkFicha=`${BASE}/ficha_paciente.html?id=${id}`;
-  let linkPDF=`${BASE}/pdf_turno.html?id=${id}`;
-  let texto=`✅ TURNO CONFIRMADO - SENDA\n\nHola ${p.nombre_paciente}, tu turno está confirmado:\n📅 ${p.fecha} - ${p.hora}\n🧪 ${p.tipo_estudio||''}\n📍 ${calc.esDom?'DOMICILIO':'SENDA - La Plata'}\n\n💰 Debe pagar: $${calc.total.toLocaleString()}${calc.esIOMA?` ( $${CONFIG.ioma.toLocaleString()} diferencial + $${calc.extraDom.toLocaleString()} domicilio )`:calc.extraDom?` ( Base $${calc.base.toLocaleString()} + Domicilio $${calc.extraDom.toLocaleString()} )`:''}\n\n📄 PDF:\n${linkPDF}\n\n📝 Tu ficha:\n${linkFicha}\n\nSi no podés venir, cancelá desde tu ficha. Gracias!`;
+  let linkFicha=`${BASE}/ficha_paciente.html?id=${id}`; let linkPDF=`${BASE}/pdf_turno.html?id=${id}`;
+  let lineaCosto = calc.total!==null ? `💰 Debe pagar: $${calc.total.toLocaleString()} - ${calc.mensaje}` : `💰 Costo: A CONFIRMAR SEGÚN TU OBRA SOCIAL\n📝 Si tenés obra social, llená la ficha con los datos así te mandamos los costos:`;
+  let texto=`✅ TURNO CONFIRMADO - SENDA\n\nHola ${p.nombre_paciente}, tu turno está confirmado:\n📅 ${p.fecha} - ${p.hora}\n🧪 ${p.tipo_estudio||''}\n📍 ${calc.esDom?'DOMICILIO':'SENDA - La Plata'}\n\n${lineaCosto}\n\n📄 PDF:\n${linkPDF}\n\n📝 Llená tu ficha:\n${linkFicha}\n\nGracias!`;
   let tel=(p.telefono||'').replace(/\D/g,'');
   if(tel){ if(tel.startsWith('54') && tel.length===13){} else if(tel.startsWith('54')) tel='549'+tel.slice(2); else if(tel.startsWith('9')) tel='54'+tel; else if(tel.startsWith('221')||tel.startsWith('11')) tel='549'+tel; else tel='54'+tel; window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`,'_blank'); }
-  if(confirm('¿Querés ir a la ficha técnica?')) window.open(`ficha.html?id=${id}`,'_blank');
+  if(confirm('¿Ir a ficha técnica?')) window.open(`ficha.html?id=${id}`,'_blank');
 };
 window.borrar=async(id)=>{if(!confirm('¿Borrar?'))return; await deleteDoc(doc(db,"pacientes_senda",id)); cerrarModal();};
 window.mover=()=>{document.getElementById('nuevaFecha').focus();};
@@ -153,26 +148,41 @@ window.aplicarMover=async()=>{let f=document.getElementById('nuevaFecha').value;
 window.cambiar=(id)=>{ window.open(`ficha.html?id=${id}`,'_blank'); };
 window.nuevoPaciente=(fecha,hora,tipo)=>{
   document.getElementById('modal').style.display='flex';
-  document.getElementById('modalBody').innerHTML=`<h3>➕ Agregar manual - ${fecha} ${hora}</h3><input id="mNombre" placeholder="Nombre y apellido"><input id="mTel" placeholder="Tel / WhatsApp"><input id="mDiag" placeholder="Motivo"><input id="mOS" placeholder="Obra social: IOMA / PARTICULAR / OTRA"><select id="mTipo" style="width:100%;padding:10px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><option value="PSG_BASAL 2hs">PSG Basal 2hs</option><option value="PSG_RESPIRATORIO 6hs">RESP 23-05hs</option><option value="EEG">EEG</option><option value="PSG_DOMICILIO - A CONVENIR (costo extra)">Domicilio - A Convenit</option></select><button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarManual('${fecha}','${hora}','${tipo}')">✅ GUARDAR</button><button class="btn-gris" style="width:100%" onclick="cerrarModal()">Cancelar</button>`;
+  document.getElementById('modalBody').innerHTML=`<h3>➕ Agregar manual - ${fecha} ${hora}</h3><input id="mNombre" placeholder="Nombre y apellido"><input id="mTel" placeholder="Tel"><input id="mDiag" placeholder="Motivo"><input id="mOS" placeholder="Obra social: IOMA / PARTICULAR / OSDE / OSPE / OSPRERA"><select id="mTipo" style="width:100%;padding:10px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><option value="PSG_BASAL 2hs">PSG Basal</option><option value="PSG_RESPIRATORIO 6hs">RESP 23-05hs</option><option value="EEG">EEG - Solo particular</option><option value="PSG_DOMICILIO - A CONVENIR">Domicilio</option></select><button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarManual('${fecha}','${hora}','${tipo}')">✅ GUARDAR</button><button class="btn-gris" style="width:100%" onclick="cerrarModal()">Cancelar</button>`;
 };
 window.guardarManual=async(fecha,hora,tipo)=>{
   let n=document.getElementById('mNombre').value.trim(); let t=document.getElementById('mTel').value.trim(); let d=document.getElementById('mDiag').value.trim(); let os=document.getElementById('mOS').value.trim()||'PARTICULAR'; let tipoSel=document.getElementById('mTipo').value;
   if(!n) return alert('Poné nombre');
+  if(tipoSel.includes('EEG') && !os.toUpperCase().includes('PARTICULAR')){ alert('⚠️ EEG solo particular, no por obra social. Se pone PARTICULAR.'); os='PARTICULAR'; }
   let horaFinal = tipoSel.includes('RESPIRATORIO') && hora!=='A CONVENIR' ? '23hs' : hora;
   let tmp={tipo_estudio:tipoSel, obra_social:os, es_domicilio:tipoSel.includes('DOMICILIO')};
   let calc=calcularDebePagar(tmp);
-  await addDoc(collection(db,"pacientes_senda"),{nombre_paciente:n,telefono:t,diagnostico:d,obra_social:os,fecha,hora:horaFinal,tipo_estudio:tipoSel,estado:'CONFIRMADO',es_domicilio:tipoSel.includes('DOMICILIO'),plata_total:calc.total,plata_base:calc.base,plata_extra_domicilio:calc.extraDom,debe_pagar_paciente:calc.total,fecha_creacion:new Date().toISOString()});
+  await addDoc(collection(db,"pacientes_senda"),{nombre_paciente:n,telefono:t,diagnostico:d,obra_social:os,fecha,hora:horaFinal,tipo_estudio:tipoSel,estado:'CONFIRMADO',es_domicilio:tipoSel.includes('DOMICILIO'),plata_total:calc.total,plata_base:calc.base,plata_base_diaz:calc.baseDiaz,plata_extra_domicilio:calc.extraDom,debe_pagar_paciente:calc.total,fecha_creacion:new Date().toISOString()});
   cerrarModal();
 };
 window.abrirBloqueo=(f)=>{if(confirm('¿Desbloquear '+f+'?')){let b=bloqueos.find(x=>x.fecha===f); if(b) deleteDoc(doc(db,"bloqueos_senda",b.id));}};
 window.bloquearDia=()=>{let f=document.getElementById('bloqFecha').value;let m=document.getElementById('bloqMotivo').value; if(!f) return alert('Elegí fecha'); addDoc(collection(db,"bloqueos_senda"),{fecha:f,motivo:m||'Bloqueado'}); alert('Bloqueado ✅');};
-window.habilitarDia=async()=>{let f=document.getElementById('habFecha').value; let m=document.getElementById('habMotivo').value; let t=document.getElementById('habTipo').value; if(!f) return alert('Elegí fecha'); await addDoc(collection(db,"habilitaciones_senda"),{fecha:f,motivo:m||'Habilitado',tipo:t,creado:new Date().toISOString()}); alert('✅ Día '+f+' habilitado');};
+window.habilitarDia=async()=>{let f=document.getElementById('habFecha').value; let m=document.getElementById('habMotivo').value; let t=document.getElementById('habTipo').value; if(!f) return alert('Elegí fecha'); await addDoc(collection(db,"habilitaciones_senda"),{fecha:f,motivo:m||'Habilitado',tipo:t,creado:new Date().toISOString()}); alert('✅ Habilitado');};
 window.cargarConfig=async()=>{
   let snap=await getDoc(doc(db,"config_senda","precios"));
   if(snap.exists()) CONFIG={...CONFIG, ...snap.data()};
+  let snapOS=await getDoc(doc(db,"config_senda","obras_sociales"));
+  if(snapOS.exists() && snapOS.data().lista) OBRAS=snapOS.data().lista;
+  renderOS();
   ['cfg_eeg','cfg_basal','cfg_respi','cfg_ioma','cfg_dom_basal','cfg_dom_respi','cfg_fee_eeg','cfg_fee_basal','cfg_fee_respi','cfg_informa'].forEach(id=>{let key=id.replace('cfg_',''); let el=document.getElementById(id); if(el) el.value=CONFIG[key]||'';});
   render();
 };
+function renderOS(){
+  let h=`<table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th style="text-align:left">OS</th><th>Cubre Base</th><th>Cubre Dom</th><th>Paciente paga</th><th>Díaz te debe</th><th></th></tr>`;
+  OBRAS.forEach((o,i)=>{
+    let paga = o.cubreBase==='TODO' && o.cubreDom==='SI' ? '$0' : o.cubreBase==='TODO' ? 'Solo domicilio' : o.cubreBase==='DIFERENCIAL' ? '15k + domicilio' : 'Todo';
+    let debe = o.cubreDom==='SI' ? 'Fee + Domicilio' : 'Fee';
+    h+=`<tr style="border-top:1px solid #25332C"><td>${o.nombre}</td><td style="text-align:center">${o.cubreBase}</td><td style="text-align:center">${o.cubreDom}</td><td style="text-align:center">${paga}</td><td style="text-align:center">${debe}</td><td><button style="background:#EF4444;color:#fff;padding:4px 8px" onclick="borrarOS(${i})">X</button></td></tr>`;
+  });
+  h+=`</table>`; let el=document.getElementById('tablaOS'); if(el) el.innerHTML=h;
+}
+window.agregarOS=async()=>{ let n=document.getElementById('nuevaOS_nombre').value.trim().toUpperCase(); if(!n) return alert('Poné OS'); OBRAS.push({nombre:n, cubreBase:document.getElementById('nuevaOS_cubreBase').value, cubreDom:document.getElementById('nuevaOS_cubreDom').value}); await setDoc(doc(db,"config_senda","obras_sociales"),{lista:OBRAS}); renderOS(); };
+window.borrarOS=async(i)=>{ OBRAS.splice(i,1); await setDoc(doc(db,"config_senda","obras_sociales"),{lista:OBRAS}); renderOS(); };
 window.guardarConfig=async()=>{
   CONFIG={eeg:Number(document.getElementById('cfg_eeg').value),basal:Number(document.getElementById('cfg_basal').value),respi:Number(document.getElementById('cfg_respi').value),ioma:Number(document.getElementById('cfg_ioma').value),dom_basal:Number(document.getElementById('cfg_dom_basal').value),dom_respi:Number(document.getElementById('cfg_dom_respi').value),fee_eeg:Number(document.getElementById('cfg_fee_eeg').value),fee_basal:Number(document.getElementById('cfg_fee_basal').value),fee_respi:Number(document.getElementById('cfg_fee_respi').value),informa:Number(document.getElementById('cfg_informa').value)};
   await setDoc(doc(db,"config_senda","precios"),CONFIG);
@@ -188,7 +198,8 @@ onSnapshot(collection(db,"habilitaciones_senda"),s=>{habilitaciones=[];s.forEach
 <div class="top"><h1 style="margin:0">🌙 SENDA - AGENDA</h1><select id="selectorMes" onchange="cambiarMes(this.value)"><option value="0">ENERO</option><option value="1">FEBRERO</option><option value="2">MARZO</option><option value="3">ABRIL</option><option value="4">MAYO</option><option value="5">JUNIO</option><option value="6">JULIO</option><option value="7">AGOSTO</option><option value="8">SEPTIEMBRE</option><option value="9">OCTUBRE</option><option value="10">NOVIEMBRE</option><option value="11">DICIEMBRE</option></select><select id="selectorAnio" onchange="cambiarAnio(this.value)"><option>2026</option><option>2027</option></select><button onclick="hoy()">HOY</button></div>
 <h2 id="tituloMes" style="color:#FFD700;margin:8px 0"></h2><p id="contador" style="color:#9FB3A8;font-size:13px"></p>
 <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12px"><span>🟢 Libre</span><span>🔴 Confirmado</span><span>🟡 Pendiente</span><span>⬜ Bloqueado</span><span>✅ Habilitado</span></div>
-<div style="background:#111A16;border:2px solid #FFD700;border-radius:12px;padding:12px;margin-top:10px"><b>⚙️ PRECIOS - Cambialos acá y se aplican en todo</b><p style="font-size:12px;color:#9FB3A8;margin:4px 0">Si aumenta algo, lo corregís acá. Informa hoy $20.000.</p><div class="cfg-grid"><label>EEG Particular <input id="cfg_eeg" type="number" value="100000"></label><label>PSG Basal Particular <input id="cfg_basal" type="number" value="200000"></label><label>PSG Respi Particular <input id="cfg_respi" type="number" value="400000"></label><label>Diferencial IOMA <input id="cfg_ioma" type="number" value="15000"></label><label>Domicilio Basal extra <input id="cfg_dom_basal" type="number" value="100000"></label><label>Domicilio Respi extra <input id="cfg_dom_respi" type="number" value="300000"></label><label>Fee Técnico EEG <input id="cfg_fee_eeg" type="number" value="10000"></label><label>Fee Técnico Basal <input id="cfg_fee_basal" type="number" value="20000"></label><label>Fee Técnico Respi <input id="cfg_fee_respi" type="number" value="40000"></label><label>Informa Fito / Sabrina <input id="cfg_informa" type="number" value="20000"></label></div><button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarConfig()">💾 GUARDAR PRECIOS</button><p id="msgConfig" style="font-size:12px;color:#00E676"></p></div>
+<div style="background:#111A16;border:2px solid #FFD700;border-radius:12px;padding:12px;margin-top:10px"><b>⚙️ PRECIOS - Cambialos acá</b><p style="font-size:12px;color:#9FB3A8">FEE = lo que cobrás vos por hacer el estudio. EEG 10k, Basal 20k, Respi 40k. En domicilio no hay fee, cobrás domicilio.</p><div class="cfg-grid"><label>EEG Particular (solo particular) <input id="cfg_eeg" type="number" value="100000"></label><label>PSG Basal Particular <input id="cfg_basal" type="number" value="200000"></label><label>PSG Respi Particular <input id="cfg_respi" type="number" value="400000"></label><label>Diferencial IOMA <input id="cfg_ioma" type="number" value="15000"></label><label>Domicilio Basal extra <input id="cfg_dom_basal" type="number" value="100000"></label><label>Domicilio Respi extra <input id="cfg_dom_respi" type="number" value="300000"></label><label>Fee Técnico EEG <input id="cfg_fee_eeg" type="number" value="10000"></label><label>Fee Técnico Basal <input id="cfg_fee_basal" type="number" value="20000"></label><label>Fee Técnico Respi <input id="cfg_fee_respi" type="number" value="40000"></label><label>Informa Fito / Sabrina <input id="cfg_informa" type="number" value="20000"></label></div><button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarConfig()">💾 GUARDAR PRECIOS</button><p id="msgConfig" style="font-size:12px;color:#00E676"></p></div>
+<div style="background:#111A16;border:2px solid #38BDF8;border-radius:12px;padding:12px;margin-top:10px"><b>🏥 OBRAS SOCIALES - Quién paga qué</b><p style="font-size:12px;color:#9FB3A8">Lo que paga la OS a Díaz es XXX, no se pone, porque no sabemos cuánto es. Solo ponemos lo que paga el paciente y tu fee.</p><div id="tablaOS"></div><div style="display:flex;gap:6px;margin-top:8px"><input id="nuevaOS_nombre" placeholder="Ej: SWISS MEDICAL" style="flex:1;padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><select id="nuevaOS_cubreBase"><option value="TODO">Cubre todo</option><option value="DIFERENCIAL">Solo diferencial</option><option value="NADA">No cubre</option></select><select id="nuevaOS_cubreDom"><option value="NO">No cubre domicilio</option><option value="SI">Sí cubre domicilio</option></select><button class="btn-verde" onclick="agregarOS()">+ AGREGAR OS</button></div></div>
 <div style="background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:10px;margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b>⛔ Bloquear día:</b><input id="bloqFecha" type="date" style="padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><input id="bloqMotivo" type="text" placeholder="Motivo" style="flex:1;padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><button class="btn-rojo" onclick="bloquearDia()">BLOQUEAR</button></div>
 <div style="background:#0A2E1F;border:2px solid #00E676;border-radius:12px;padding:10px;margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b>✅ Habilitar día:</b><input id="habFecha" type="date" style="padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><input id="habMotivo" type="text" placeholder="Ej: Feriado 24/12" style="flex:1;padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><select id="habTipo"><option value="PSG">PSG 21,23,01,03</option><option value="EEG">EEG + PSG</option><option value="DOMICILIO">Domicilio</option></select><button class="btn-verde" onclick="habilitarDia()">HABILITAR</button></div>
 <div id="grilla" class="grilla"></div>
