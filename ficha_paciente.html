@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ficha Paciente - SENDA</title>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {getFirestore,doc,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
+const app=initializeApp(cfg); const db=getFirestore(app);
+let id=new URLSearchParams(window.location.search).get('id');
+window.addEventListener('DOMContentLoaded',async()=>{
+  if(!id){document.getElementById('msg').innerText='Link sin turno.';return;}
+  document.getElementById('lblId').innerText=id;
+  let snap=await getDoc(doc(db,"pacientes_senda",id));
+  if(snap.exists()){let d=snap.data();
+    ['apellidos','nombres','dni','fecha_nac','edad','telefono','domicilio','localidad','obra_social','nro_afiliado','med_solicitante','diagnostico','medicacion','observacion','fecha','hora','tipo_estudio'].forEach(k=>{let el=document.getElementById(k); if(el) el.value=d[k]||'';});
+    if(d.nombre_paciente && !d.apellidos){let p=d.nombre_paciente.split(' '); document.getElementById('apellidos').value=p[0]||''; document.getElementById('nombres').value=p.slice(1).join(' ')||'';}
+    if(d.fecha) document.getElementById('infoTurno').innerText=`Tu turno: ${d.fecha} - ${d.hora} - ${d.tipo_estudio||''}`;
+  }
+});
+window.guardarPaciente=async()=>{
+  if(!id) return alert('Sin ID');
+  let data={apellidos:document.getElementById('apellidos').value.trim(),nombres:document.getElementById('nombres').value.trim(),nombre_paciente:(document.getElementById('apellidos').value.trim()+' '+document.getElementById('nombres').value.trim()).trim(),dni:document.getElementById('dni').value.trim(),fecha_nac:document.getElementById('fecha_nac').value,edad:document.getElementById('edad').value,telefono:document.getElementById('telefono').value.trim(),domicilio:document.getElementById('domicilio').value.trim(),localidad:document.getElementById('localidad').value.trim(),obra_social:document.getElementById('obra_social').value.trim(),nro_afiliado:document.getElementById('nro_afiliado').value.trim(),med_solicitante:document.getElementById('med_solicitante').value.trim(),diagnostico:document.getElementById('diagnostico').value.trim(),medicacion:document.getElementById('medicacion').value.trim(),observacion:document.getElementById('observacion').value.trim(),ficha_paciente_completa:true,ultima_actualizacion_paciente:new Date().toISOString()};
+  if(!data.apellidos||!data.nombres||!data.dni) return alert('Faltan Apellido, Nombre y DNI');
+  await setDoc(doc(db,"pacientes_senda",id),data,{merge:true});
+  document.getElementById('msg').innerText='✅ ¡Gracias! Tu ficha quedó guardada.';
+  document.getElementById('btnGuardar').style.display='none';
+};
+</script>
+<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:16px}.box{max-width:460px;margin:auto}.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center}.logo{width:48px;height:48px;background:#00C853;color:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900}.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}.card h3{font-size:13px;color:#00E676;margin:0 0 12px}label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700}input{width:100%;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;padding:14px;font-size:15px}.sv{width:100%;background:#00E676;color:#000;border:0;padding:17px;border-radius:16px;font-weight:900;font-size:16px;margin-top:14px}.info{background:#0A2E1F;border:1px solid #00E676;border-radius:12px;padding:12px;font-size:14px;margin-top:10px}</style></head><body><div class="box">
+<div class="top"><div class="logo">S</div><div><b>SENDA - Completá tu ficha</b><span id="infoTurno">Turno N° <span id="lblId"></span></span></div></div>
+<div class="info">📝 Solo tus datos, obra social y médico. <b>No ves nada de técnico ni plata.</b></div><p id="msg" style="color:#00E676;font-weight:900"></p>
+<div class="card"><h3>👤 TUS DATOS</h3><label>APELLIDO</label><input id="apellidos"><label>NOMBRE</label><input id="nombres"><label>DNI</label><input id="dni"><label>FECHA NACIMIENTO</label><input id="fecha_nac" type="date"><label>EDAD</label><input id="edad"><label>TELÉFONO</label><input id="telefono"><label>DOMICILIO</label><input id="domicilio"><label>LOCALIDAD</label><input id="localidad"></div>
+<div class="card"><h3>🏥 OBRA SOCIAL</h3><label>OBRA SOCIAL</label><input id="obra_social"><label>N° AFILIADO</label><input id="nro_afiliado"></div>
+<div class="card"><h3>🩺 MÉDICO</h3><label>MÉDICO SOLICITANTE</label><input id="med_solicitante"><label>DIAGNÓSTICO</label><input id="diagnostico"><label>MEDICACIÓN</label><input id="medicacion"><label>OBSERVACIONES</label><input id="observacion"></div>
+<div class="card"><h3>📅 TU TURNO</h3><label>FECHA</label><input id="fecha" readonly><label>HORA</label><input id="hora" readonly><label>ESTUDIO</label><input id="tipo_estudio" readonly></div>
+<button id="btnGuardar" class="sv" onclick="guardarPaciente()">✅ GUARDAR MI FICHA</button>
+</div></body></html>
