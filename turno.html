@@ -4,13 +4,13 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase
 import {getFirestore,collection,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
-let pacientes=[], bloqueos=[], tipo='', motivos=[], semanaOffset=0, slotElegido=null;
-let DIAG_BASAL=['EPILEPSIA','CEFALEAS','AUSENCIAS','TICS']; let DIAG_RESP=['APNEAS','SAHOS','RONCOPATIA','BRUE','AMIGDALITIS','SINDROME DE DOWN','SINDROME DE CHIARI'];
+let pacientes=[], bloqueos=[], habilitaciones=[], tipo='', motivos=[], semanaOffset=0, slotElegido=null;
+let DIAG_RESP=['APNEAS','SAHOS','RONCOPATIA','BRUE','AMIGDALITIS','SINDROME DE DOWN','SINDROME DE CHIARI'];
 onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacientes.push({id:d.id,...d.data()})); if(document.getElementById('paso4').style.display==='block') renderSemana();});
 onSnapshot(collection(db,"bloqueos_senda"),s=>{bloqueos=[];s.forEach(d=>bloqueos.push({id:d.id,...d.data()})); if(document.getElementById('paso4').style.display==='block') renderSemana();});
+onSnapshot(collection(db,"habilitaciones_senda"),s=>{habilitaciones=[];s.forEach(d=>habilitaciones.push({id:d.id,...d.data()})); if(document.getElementById('paso4').style.display==='block') renderSemana();});
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function ocupado(fecha,hora,tipoSlot){ if(bloqueos.find(b=>b.fecha===fecha)) return true; return pacientes.some(p=>p.fecha===fecha && p.hora===hora && p.estado!=='CANCELADO' && (tipoSlot==='EEG' ? (p.tipo_estudio||'').includes('EEG') : true)); }
-function ocupadoResp(fecha){ return pacientes.some(p=>p.fecha===fecha && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO') || pacientes.some(p=>p.fecha===fecha && p.estado!=='CANCELADO'); }
 function pasado(d){let h=new Date();h.setHours(0,0,0,0);let x=new Date(d);x.setHours(0,0,0,0);return x<h;}
 window.elegirTipo=(t)=>{tipo=t; document.querySelectorAll('.btn-tipo').forEach(b=>b.classList.remove('sel')); document.getElementById('btn-'+t).classList.add('sel'); document.getElementById('paso2').style.display=t==='EEG'?'none':'block'; document.getElementById('paso3').style.display=t==='EEG'?'block':'none'; document.getElementById('paso4').style.display='none';};
 window.toggleMotivo=(v,el)=>{if(el.checked) motivos.push(v); else motivos=motivos.filter(m=>m!==v); document.getElementById('paso3').style.display=motivos.length?'block':'none';};
@@ -20,13 +20,22 @@ function diasSemana(){
   let esResp=motivos.some(m=>DIAG_RESP.includes(m));
   if(tipo==='EEG'){let j=new Date(lunes); j.setDate(lunes.getDate()+3); return [j];}
   if(tipo==='DOMICILIO'){let dom=new Date(lunes); dom.setDate(lunes.getDate()+6); while(pasado(dom) || ocupado(iso(dom),'A CONVENIR','DOMICILIO')) dom.setDate(dom.getDate()+7); return [dom];}
-  if(esResp) return [0,1,3].map(o=>{let d=new Date(lunes); d.setDate(lunes.getDate()+o); return d;});
-  return [0,1,3].map(o=>{let d=new Date(lunes); d.setDate(lunes.getDate()+o); return d;});
+  let lista=[0,1,3].map(o=>{let d=new Date(lunes); d.setDate(lunes.getDate()+o); return d;});
+  // Agregar días habilitados de esa semana (ej: miércoles 24 feriado)
+  habilitaciones.forEach(h=>{
+    let d=new Date(h.fecha+'T12:00:00');
+    let fin=new Date(lunes); fin.setDate(lunes.getDate()+7);
+    if(d>=lunes && d<fin && !lista.some(x=>iso(x)===h.fecha)) lista.push(d);
+  });
+  lista.sort((a,b)=>a-b);
+  return lista;
 }
 function horariosPara(dia){
   if(tipo==='EEG') return ['22hs','21hs'];
   if(tipo==='DOMICILIO') return ['A CONVENIR'];
   if(motivos.some(m=>DIAG_RESP.includes(m))) return ['21hs'];
+  let hab=habilitaciones.find(h=>h.fecha===iso(dia));
+  if(hab && hab.tipo==='EEG') return ['22hs','21hs','23hs','01hs','03hs'];
   return ['21hs','23hs','01hs','03hs'];
 }
 function renderSemana(){
@@ -34,17 +43,16 @@ function renderSemana(){
   document.getElementById('tituloSemana').innerText = tipo==='DOMICILIO' ? 'Próximo Domingo libre' : `Semana del ${dias[0].getDate()}/${dias[0].getMonth()+1}`;
   dias.forEach(d=>{
     let f=iso(d); let esPas=pasado(d); let esJueves=d.getDay()===4;
-    html+=`<div class="dia"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>`;
+    let hab=habilitaciones.find(h=>h.fecha===f);
+    html+=`<div class="dia"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>${hab?'<span style="color:#00E676;font-size:11px"> ✅ HABILITADO</span>':''}`;
     if(esPas){ html+=`<div class="slot ocupado">YA PASÓ</div>`; }
     else if(bloqueos.find(b=>b.fecha===f)){ html+=`<div class="slot ocupado">BLOQUEADO</div>`; }
     else {
       let hors=horariosPara(d);
-      // JUEVES: si ya hay EEG ese día, mostrar también 22hs arriba aunque el paciente pida PSG
       if(esJueves && tipo!=='EEG'){
         let hayEEG=pacientes.some(p=>p.fecha===f && (p.tipo_estudio||'').includes('EEG'));
         if(hayEEG && !hors.includes('22hs')) hors=['22hs',...hors];
       }
-      // Si pide RESP y ese día ya tiene pacientes, ese día no sirve porque RESP ocupa toda la noche
       if(motivos.some(m=>DIAG_RESP.includes(m)) && pacientes.some(p=>p.fecha===f && p.estado!=='CANCELADO')){
         html+=`<div class="slot ocupado">OCUPADO - RESP necesita noche libre</div>`;
       } else {
