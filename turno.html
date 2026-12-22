@@ -10,7 +10,18 @@ onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacien
 onSnapshot(collection(db,"bloqueos_senda"),s=>{bloqueos=[];s.forEach(d=>bloqueos.push({id:d.id,...d.data()})); if(document.getElementById('paso4').style.display==='block') renderSemana();});
 onSnapshot(collection(db,"habilitaciones_senda"),s=>{habilitaciones=[];s.forEach(d=>habilitaciones.push({id:d.id,...d.data()})); if(document.getElementById('paso4').style.display==='block') renderSemana();});
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function ocupado(fecha,hora){ if(bloqueos.find(b=>b.fecha===fecha) && !habilitaciones.find(h=>h.fecha===fecha)) return true; return pacientes.some(p=>p.fecha===fecha && p.hora===hora && p.estado!=='CANCELADO'); }
+function hayRespEn(fecha){ return pacientes.some(p=>p.fecha===fecha && p.hora==='23hs' && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO'); }
+function ocupado(fecha,hora){
+  if(bloqueos.find(b=>b.fecha===fecha) && !habilitaciones.find(h=>h.fecha===fecha)) return true;
+  let hayResp = hayRespEn(fecha);
+  if(hayResp && (hora==='23hs' || hora==='01hs' || hora==='03hs')) return true;
+  if(hora==='23hs' && motivos.some(m=>DIAG_RESP.includes(m))){
+    let hay01 = pacientes.some(p=>p.fecha===fecha && p.hora==='01hs' && p.estado!=='CANCELADO');
+    let hay03 = pacientes.some(p=>p.fecha===fecha && p.hora==='03hs' && p.estado!=='CANCELADO');
+    if(hay01 || hay03) return true;
+  }
+  return pacientes.some(p=>p.fecha===fecha && p.hora===hora && p.estado!=='CANCELADO');
+}
 function pasado(d){let h=new Date();h.setHours(0,0,0,0);let x=new Date(d);x.setHours(0,0,0,0);return x<h;}
 window.elegirTipo=(t)=>{tipo=t; document.querySelectorAll('.btn-tipo').forEach(b=>b.classList.remove('sel')); document.getElementById('btn-'+t).classList.add('sel'); document.getElementById('paso2').style.display=t==='EEG'?'none':'block'; document.getElementById('paso3').style.display='block'; document.getElementById('paso4').style.display='none';};
 window.toggleMotivo=(v,el)=>{if(el.checked) motivos.push(v); else motivos=motivos.filter(m=>m!==v); document.getElementById('paso3').style.display=motivos.length?'block':'none';};
@@ -35,6 +46,7 @@ function renderSemana(){
   dias.forEach(d=>{
     let f=iso(d); let esPas=pasado(d); let esJueves=d.getDay()===4;
     let hab=habilitaciones.find(h=>h.fecha===f);
+    let hayResp = hayRespEn(f);
     html+=`<div class="dia"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>${hab?'<span style="color:#00E676;font-size:11px"> ✅ HABILITADO</span>':''}`;
     if(esPas){ html+=`<div class="slot ocupado">YA PASÓ</div>`; }
     else if(bloqueos.find(b=>b.fecha===f) && !hab){ html+=`<div class="slot ocupado">BLOQUEADO</div>`; }
@@ -43,21 +55,28 @@ function renderSemana(){
     }
     else {
       let hors=horariosPara(d);
-      hors.forEach(h=>{
-        if(tipo==='EEG'){
-          let eeg22=ocupado(f,'22hs'); let eeg21=ocupado(f,'21hs');
-          if(h==='22hs' && eeg22){ html+=`<div class="slot ocupado">22hs EEG - OCUPADO</div>`; return; }
-          if(h==='21hs' && !eeg22){ html+=`<div class="slot ocupado">21hs 🔒<br><small>Se habilita cuando se ocupa 22hs - 2do EEG</small></div>`; return; }
-          if(h==='21hs' && eeg21){ html+=`<div class="slot ocupado">21hs EEG - OCUPADO (2do EEG)</div>`; return; }
-          html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${h==='22hs'?'22hs EEG - 1er EEG':'21hs EEG - 2do EEG'} ✅</button>`; return;
-        }
-        if(motivos.some(m=>DIAG_RESP.includes(m))){
-          if(ocupado(f,'23hs')){ html+=`<div class="slot ocupado">23hs RESP - OCUPADO</div>`; return; }
-          html+=`<button class="slot libre" onclick="elegirSlot('${f}','23hs')">23hs - RESP 6hs (23 a 05hs) ✅</button>`; return;
-        }
-        if(ocupado(f,h)) html+=`<div class="slot ocupado">${h} - OCUPADO</div>`;
-        else html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${h} - LIBRE ✅</button>`;
-      });
+      // RESP: solo muestra 23hs si 23,01,03 están libres
+      if(motivos.some(m=>DIAG_RESP.includes(m))){
+        let hay01 = pacientes.some(p=>p.fecha===f && p.hora==='01hs' && p.estado!=='CANCELADO');
+        let hay03 = pacientes.some(p=>p.fecha===f && p.hora==='03hs' && p.estado!=='CANCELADO');
+        if(hayResp) html+=`<div class="slot ocupado">23hs RESP - OCUPADO (ocupa hasta 05hs)</div>`;
+        else if(hay01 || hay03) html+=`<div class="slot ocupado">No se puede RESP - Hay turno a la 01 / 03hs</div>`;
+        else html+=`<button class="slot libre" onclick="elegirSlot('${f}','23hs')">23hs - RESP 6hs (23 a 05hs) ✅<br><small>Bloquea 23, 01 y 03</small></button>`;
+      } else {
+        hors.forEach(h=>{
+          if(tipo==='EEG'){
+            let eeg22=ocupado(f,'22hs'); let eeg21=ocupado(f,'21hs');
+            if(h==='22hs' && eeg22){ html+=`<div class="slot ocupado">22hs EEG - OCUPADO</div>`; return; }
+            if(h==='21hs' && !eeg22){ html+=`<div class="slot ocupado">21hs 🔒<br><small>Se habilita cuando se ocupa 22hs - 2do EEG</small></div>`; return; }
+            if(h==='21hs' && eeg21){ html+=`<div class="slot ocupado">21hs EEG - OCUPADO (2do EEG)</div>`; return; }
+            html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${h==='22hs'?'22hs EEG - 1er EEG':'21hs EEG - 2do EEG'} ✅</button>`; return;
+          }
+          // PSG basal: si hay RESP, 01 y 03 aparecen bloqueados por RESP, 21 queda libre
+          if(hayResp && (h==='01hs' || h==='03hs')){ html+=`<div class="slot ocupado">${h} - ⛔ Bloqueado por RESP 23-05hs</div>`; return; }
+          if(ocupado(f,h)) html+=`<div class="slot ocupado">${h} - OCUPADO</div>`;
+          else html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${h} - LIBRE ✅</button>`;
+        });
+      }
       if(esJueves) html+=`<p style="font-size:11px;color:#9FB3A8">Jueves puede tener: 2 EEG (22+21) + RESP 23hs, o 2 EEG + 23,01,03 PSG, o 4 PSG</p>`;
     }
     html+=`</div>`;
@@ -80,5 +99,5 @@ window.confirmarTurno=async()=>{
 <div class="card"><h2>1️⃣ ¿Qué estudio?</h2><button id="btn-EEG" class="btn-tipo" onclick="elegirTipo('EEG')">🧠 EEG - 1 hora</button><button id="btn-PSG" class="btn-tipo" onclick="elegirTipo('PSG')">🌙 POLISOMNOGRAFÍA - En SENDA</button><button id="btn-DOMICILIO" class="btn-tipo" onclick="elegirTipo('DOMICILIO')">🏠 A DOMICILIO - A CONVENIR (tiene costo extra)</button></div>
 <div id="paso2" class="card" style="display:none"><h2>2️⃣ Motivo / Diagnóstico</h2><label class="check"><input type="checkbox" onchange="toggleMotivo('EPILEPSIA',this)"> Epilepsia</label><label class="check"><input type="checkbox" onchange="toggleMotivo('CEFALEAS',this)"> Cefaleas</label><label class="check"><input type="checkbox" onchange="toggleMotivo('AUSENCIAS',this)"> Ausencias</label><label class="check"><input type="checkbox" onchange="toggleMotivo('TICS',this)"> Tics</label><label class="check"><input type="checkbox" onchange="toggleMotivo('APNEAS',this)"> Apneas</label><label class="check"><input type="checkbox" onchange="toggleMotivo('SAHOS',this)"> SAHOS</label><label class="check"><input type="checkbox" onchange="toggleMotivo('RONCOPATIA',this)"> Roncopatía</label><label class="check"><input type="checkbox" onchange="toggleMotivo('BRUE',this)"> BRUE</label><label class="check"><input type="checkbox" onchange="toggleMotivo('AMIGDALITIS',this)"> Amigdalitis</label><label class="check"><input type="checkbox" onchange="toggleMotivo('SINDROME DE DOWN',this)"> Síndrome de Down</label><label class="check"><input type="checkbox" onchange="toggleMotivo('SINDROME DE CHIARI',this)"> Síndrome de Chiari</label></div>
 <div id="paso3" class="card" style="display:none"><h2>3️⃣ Datos + Orden</h2><input id="nombrePac" placeholder="Nombre y apellido"><input id="telPac" placeholder="WhatsApp"><input id="ordenFile" type="file" accept="image/*"><button class="btn-verde" onclick="verHorarios()">VER HORARIOS DISPONIBLES ➡️</button></div>
-<div id="paso4" class="card" style="display:none"><h2>4️⃣ Elegí horario</h2><p style="font-size:13px;color:#9FB3A8">Rojo = ocupado, Verde = libre. RESP es 23hs a 05hs. 21hs queda para epilepsia / basal.</p><h3 id="tituloSemana"></h3><div id="grillaHorarios"></div><button class="btn-gris" onclick="siguienteSemana()">➡️ VER PRÓXIMA SEMANA</button><button id="btnConfirmar" class="btn-verde" onclick="confirmarTurno()" style="display:none">✅ CONFIRMAR</button></div>
+<div id="paso4" class="card" style="display:none"><h2>4️⃣ Elegí horario</h2><p style="font-size:13px;color:#9FB3A8">Rojo = ocupado, Verde = libre. RESP es 23hs a 05hs y bloquea 23, 01 y 03. 21hs queda para epilepsia / basal.</p><h3 id="tituloSemana"></h3><div id="grillaHorarios"></div><button class="btn-gris" onclick="siguienteSemana()">➡️ VER PRÓXIMA SEMANA</button><button id="btnConfirmar" class="btn-verde" onclick="confirmarTurno()" style="display:none">✅ CONFIRMAR</button></div>
 </div></body></html>
