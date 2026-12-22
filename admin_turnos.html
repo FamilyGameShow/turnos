@@ -1,140 +1,56 @@
-<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENDA - AGENDA</title>
-<script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {getFirestore,collection,getDocs,doc,updateDoc,deleteDoc,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
-const app=initializeApp(cfg); const db=getFirestore(app);
-let pacientes=[], bloqueos=[], mesActual=new Date(); mesActual.setDate(1); mesActual.setHours(12,0,0,0);
-let seleccionado=null;
+<!-- Solo cambiá esta parte en tu admin_turnos.html -->
 
-function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function esPasado(d){let hoy=new Date(); hoy.setHours(0,0,0,0); let x=new Date(d); x.setHours(0,0,0,0); return x<hoy;}
+<!-- ARRIBA: Selector de mes -->
+<div class="top">
+  <select id="selectorMes" onchange="cambiarMes(this.value)" style="padding:10px;background:#151F1B;color:#fff;border:2px solid #FFD700;border-radius:10px;font-weight:900">
+    <option value="0">ENERO</option><option value="1">FEBRERO</option><option value="2">MARZO</option><option value="3">ABRIL</option><option value="4">MAYO</option><option value="5">JUNIO</option><option value="6">JULIO</option><option value="7">AGOSTO</option><option value="8">SEPTIEMBRE</option><option value="9">OCTUBRE</option><option value="10">NOVIEMBRE</option><option value="11">DICIEMBRE</option>
+  </select>
+  <select id="selectorAnio" onchange="cambiarAnio(this.value)" style="padding:10px;background:#151F1B;color:#fff;border:2px solid #25332C;border-radius:10px">
+    <option>2026</option><option>2027</option>
+  </select>
+  <button onclick="hoy()">HOY</button>
+</div>
 
-// Qué rectangulitos tiene cada día
+<script>
+// ORDEN CORRECTO JUEVES - 22 ARRIBA DE 21 SIEMPRE
 function slotsDelDia(fecha){
-  let dow=fecha.getDay(); // 0 Dom, 1 Lun, 2 Mar, 3 Mie, 4 Jue, 5 Vie, 6 Sab
-  if(dow===1||dow===2) return [{h:'21hs',tipo:'PSG_BASAL'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
-  if(dow===4) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
-  if(dow===0) return [{h:'A CONVENIR',tipo:'DOMICILIO'},{h:'23hs',tipo:'PSG_RESP'}]; // Domingo: domicilio + resp 23hs si querés
-  return []; // Mie Vie Sab = no laborable
+  let dow=fecha.getDay();
+  if(dow===1||dow===2) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
+  if(dow===4) return [
+    {h:'22hs',tipo:'EEG'}, // <-- PRIMERO 22
+    {h:'21hs',tipo:'EEG'}, // <-- DESPUÉS 21
+    {h:'23hs',tipo:'PSG'},
+    {h:'01hs',tipo:'PSG'},
+    {h:'03hs',tipo:'PSG'}
+  ];
+  if(dow===0) return [{h:'A CONVENIR',tipo:'DOMICILIO'}];
+  return [];
 }
-function buscarPaciente(fechaISO, hora, tipo){
-  return pacientes.find(p=>p.fecha===fechaISO && p.hora===hora && (tipo==='EEG' ? p.tipo_estudio?.includes('EEG') : tipo==='DOMICILIO' ? p.es_domicilio : true));
-}
-function render(){
-  document.getElementById('tituloMes').innerText=mesActual.toLocaleDateString('es-AR',{month:'long',year:'numeric'}).toUpperCase();
-  let primer=new Date(mesActual); primer.setDate(1);
-  let inicio=new Date(primer); let offset=(primer.getDay()===0?6:primer.getDay()-1); inicio.setDate(1-offset);
-  let html='';
-  for(let i=0;i<42;i++){
-    let d=new Date(inicio); d.setDate(inicio.getDate()+i);
-    let fISO=iso(d); let otroMes=d.getMonth()!==mesActual.getMonth();
-    let slots=slotsDelDia(d);
-    let bloqueado=bloqueos.find(b=>b.fecha===fISO);
-    let pasado=esPasado(d);
-    html+=`<div class="dia ${otroMes?'otro':''} ${pasado?'pasado':''}"><div class="dia-head"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>${bloqueado?'<span class="badge-bloq">⛔ BLOQ</span>':''}</div>`;
-    if(bloqueado){
-      html+=`<div class="slot gris" onclick="abrirBloqueo('${fISO}')">⛔ BLOQUEADO<br><small>${bloqueado.motivo||''}</small></div>`;
-    } else if(pasado){
-      html+=`<div class="slot gris">YA PASÓ</div>`;
-    } else if(slots.length===0){
-      html+=`<div class="slot gris">NO LABORABLE</div><button class="btn-mini" onclick="desbloquearExcepcion('${fISO}')">+ Habilitar</button>`;
-    } else {
-      slots.forEach(s=>{
-        let pac=buscarPaciente(fISO,s.h,tipoDeSlot(s));
-        // EEG 21hs con candado si 22 no está ocupado
-        if(s.tipo==='EEG' && s.h==='21hs'){
-          let eeg22=buscarPaciente(fISO,'22hs','EEG');
-          if(!eeg22 && !pac){
-            html+=`<div class="slot gris">EEG 21hs 🔒<br><small>Se habilita cuando se ocupa 22hs</small></div>`; return;
-          }
-        }
-        if(pac){
-          let color = pac.estado==='PENDIENTE' ? 'amarillo' : 'rojo';
-          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO` : `PSG ${s.h}`;
-          html+=`<button class="slot ${color}" onclick="abrirFicha('${pac.id}')">${label}<br><b>${(pac.nombre_paciente||pac.nombre||'').split(' ')[0]}</b><br><small>${pac.diagnostico||''}</small><br><small>${pac.estado==='PENDIENTE'?'⚠️ CONFIRMAR':''}</small></button>`;
-        } else {
-          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO - A CONVENIR` : `PSG ${s.h}`;
-          html+=`<button class="slot verde" onclick="nuevoPaciente('${fISO}','${s.h}','${s.tipo}')">${label}<br><small>LIBRE</small></button>`;
-        }
-      });
-    }
-    html+=`</div>`;
-  }
-  document.getElementById('grilla').innerHTML=html;
-  document.getElementById('contador').innerText=`${pacientes.filter(p=>p.estado==='PENDIENTE').length} pendientes de confirmar • ${pacientes.length} en el mes`;
-}
-function tipoDeSlot(s){return s.tipo;}
 
-window.mesMas=()=>{mesActual.setMonth(mesActual.getMonth()+1);render();};
-window.mesMenos=()=>{mesActual.setMonth(mesActual.getMonth()-1);render();};
-window.hoy=()=>{mesActual=new Date();mesActual.setDate(1);render();};
-
-window.abrirFicha=(id)=>{
-  let p=pacientes.find(x=>x.id===id); if(!p) return; seleccionado=p;
+// AGREGAR MANUAL RÁPIDO - Sin ir a la ficha completa
+window.nuevoPaciente=(fecha,hora,tipo)=>{
+  // Modal chiquito, solo 3 datos
   document.getElementById('modal').style.display='flex';
   document.getElementById('modalBody').innerHTML=`
-  <h2>${p.nombre_paciente||p.nombre}</h2>
-  <p><b>Tipo:</b> ${p.tipo_estudio||''} ${p.es_domicilio?'🏠 DOMICILIO':''}</p>
-  <p><b>Diagnóstico / Motivo:</b> ${p.diagnostico||'—'}</p>
-  <p><b>Fecha:</b> ${p.fecha} <b>Hora:</b> ${p.hora}</p>
-  <p><b>Tel:</b> ${p.telefono||''}</p>
-  <p><b>Estado:</b> ${p.estado||''}</p>
-  <p><b>Orden:</b> ${p.orden_url?`<a href="${p.orden_url}" target="_blank">Ver orden 📄</a>`:'Sin orden'}</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-    <button class="btn-verde" onclick="confirmar('${p.id}')">✅ CONFIRMAR</button>
-    <button class="btn-amar" onclick="mover('${p.id}')">🔄 MOVER</button>
-    <button class="btn-azul" onclick="cambiar('${p.id}')">✏️ CAMBIAR</button>
-    <button class="btn-rojo" onclick="borrar('${p.id}')">🗑️ BORRAR</button>
-  </div>
-  <label style="display:block;margin-top:12px">Mover a:</label>
-  <input id="nuevaFecha" type="date"><input id="nuevaHora" type="text" placeholder="Ej: 23hs">
-  <button class="btn-gris" onclick="aplicarMover()">Aplicar mover</button>
+    <h3>➕ Agregar manual - ${fecha} ${hora}</h3>
+    <p style="color:#9FB3A8;font-size:13px">Es para cuando te piden por fuera, por WhatsApp, etc.</p>
+    <input id="mNombre" placeholder="Nombre y apellido">
+    <input id="mTel" placeholder="Tel / WhatsApp">
+    <input id="mDiag" placeholder="Motivo: Epilepsia, SAHOS...">
+    <button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarManual('${fecha}','${hora}','${tipo}')">✅ GUARDAR EN AGENDA</button>
+    <button class="btn-gris" style="width:100%" onclick="cerrarModal()">Cancelar</button>
   `;
 };
-window.cerrarModal=()=>document.getElementById('modal').style.display='none';
-window.confirmar=async(id)=>{await updateDoc(doc(db,"pacientes_senda",id),{estado:"CONFIRMADO"}); cerrarModal();};
-window.borrar=async(id)=>{if(!confirm('¿Borrar? Libera el horario.'))return; await deleteDoc(doc(db,"pacientes_senda",id)); cerrarModal();};
-window.mover=()=>{document.getElementById('nuevaFecha').focus();};
-window.aplicarMover=async()=>{let f=document.getElementById('nuevaFecha').value;let h=document.getElementById('nuevaHora').value; if(!f||!h) return alert('Poné fecha y hora'); await updateDoc(doc(db,"pacientes_senda",seleccionado.id),{fecha:f,hora:h,estado:'CONFIRMADO'}); cerrarModal();};
-window.cambiar=()=>{let n=prompt('Nuevo diagnóstico / motivo',seleccionado.diagnostico||''); if(n!==null) updateDoc(doc(db,"pacientes_senda",seleccionado.id),{diagnostico:n}); cerrarModal();};
-window.nuevoPaciente=(fecha,hora,tipo)=>{
-  let nombre=prompt('Nombre paciente para '+fecha+' '+hora); if(!nombre) return;
-  let diag=prompt('Diagnóstico / motivo'); 
-  addDoc(collection(db,"pacientes_senda"),{nombre_paciente:nombre,fecha,hora,tipo_estudio:tipo,diagnostico:diag||'',estado:'CONFIRMADO',fecha_creacion:new Date().toISOString()});
+window.guardarManual=async(fecha,hora,tipo)=>{
+  let n=document.getElementById('mNombre').value.trim();
+  let t=document.getElementById('mTel').value.trim();
+  let d=document.getElementById('mDiag').value.trim();
+  if(!n) return alert('Poné nombre');
+  await addDoc(collection(db,"pacientes_senda"),{
+    nombre_paciente:n, telefono:t, diagnostico:d,
+    fecha, hora, tipo_estudio: tipo==='EEG'?'EEG': tipo==='DOMICILIO'?'PSG_DOMICILIO': (d.toUpperCase().includes('SAHOS')||d.toUpperCase().includes('APNEA')?'PSG_RESPIRATORIO 6hs':'PSG_BASAL 2hs'),
+    estado:'CONFIRMADO', es_domicilio: tipo==='DOMICILIO', fecha_creacion:new Date().toISOString()
+  });
+  cerrarModal();
 };
-window.abrirBloqueo=(f)=>{if(confirm('¿Desbloquear '+f+'?')){let b=bloqueos.find(x=>x.fecha===f); if(b) deleteDoc(doc(db,"bloqueos_senda",b.id));}};
-window.bloquearDia=()=>{let f=document.getElementById('bloqFecha').value;let m=document.getElementById('bloqMotivo').value; if(!f) return alert('Elegí fecha'); addDoc(collection(db,"bloqueos_senda"),{fecha:f,motivo:m||'Bloqueado'}); alert('Bloqueado ✅');};
-
-// Escuchar en vivo: todo lo que pasa en turno.html se refleja acá
-onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacientes.push({id:d.id,...d.data()})); render();});
-onSnapshot(collection(db,"bloqueos_senda"),s=>{bloqueos=[];s.forEach(d=>bloqueos.push({id:d.id,...d.data()})); render();});
 </script>
-<style>
-*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:10px}
-.top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-button{cursor:pointer;border:0;border-radius:12px;padding:10px 14px;font-weight:900}
-.btn-verde{background:#00E676}.btn-amar{background:#FFD700}.btn-azul{background:#2196F3;color:#fff}.btn-rojo{background:#EF4444;color:#fff}.btn-gris{background:#25332C;color:#fff}
-.grilla{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
-@media(max-width:800px){.grilla{grid-template-columns:repeat(2,1fr)}}
-.dia{background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:6px;min-height:130px}
-.dia.otro{opacity:.35}.dia.pasado{opacity:.6}
-.dia-head{display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px}
-.badge-bloq{color:#ff6b6b;font-size:10px}
-.slot{width:100%;padding:7px;margin:3px 0;border-radius:9px;font-size:11px;font-weight:800;border:0;text-align:left;line-height:1.2}
-.slot.verde{background:#0E3B22;color:#00E676;border:1px solid #00E676}
-.slot.rojo{background:#4A1212;color:#fff;border:1px solid #EF4444}
-.slot.amarillo{background:#4A3A00;color:#FFD700;border:1px solid #FFD700}
-.slot.gris{background:#222;color:#888;text-align:center}
-.btn-mini{width:100%;background:#111;color:#888;font-size:10px;padding:6px}
-#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);align-items:center;justify-content:center;z-index:99}
-.modal-box{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:18px;width:92%;max-width:440px}
-.modal-box input{width:100%;padding:10px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px}
-</style></head><body>
-<div class="top"><h1 style="margin:0">🌙 SENDA - AGENDA</h1><div style="display:flex;gap:6px"><button onclick="mesMenos()">⬅️</button><button onclick="hoy()">HOY</button><button onclick="mesMas()">➡️</button></div></div>
-<h2 id="tituloMes" style="color:#FFD700;margin:8px 0"></h2><p id="contador" style="color:#9FB3A8;font-size:13px"></p>
-<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12px"><span>🟢 Libre</span><span>🔴 Reservado</span><span>🟡 Pendiente confirmar</span><span>⬜ Bloqueado / No laborable</span><span>🔒 EEG 21 bloqueado hasta ocupar 22</span></div>
-<div style="background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:10px;margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b>Bloquear día:</b><input id="bloqFecha" type="date"><input id="bloqMotivo" type="text" placeholder="Motivo ej: Vacaciones" style="flex:1;padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><button class="btn-rojo" onclick="bloquearDia()">⛔ BLOQUEAR</button></div>
-<div id="grilla" class="grilla"></div>
-<div id="modal" onclick="if(event.target.id==='modal')cerrarModal()"><div class="modal-box"><button style="float:right" onclick="cerrarModal()">✖️</button><div id="modalBody"></div></div></div>
-</body></html>
