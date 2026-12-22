@@ -1,13 +1,12 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENDA - Sacar Turno</title>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {getFirestore,collection,doc,addDoc,getDoc,setDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import {getFirestore,collection,doc,addDoc,getDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
-const BASE="https://familygameshow.github.io/turnos";
-let pacientes=[], bloqueos=[], habilitaciones=[], CONFIG={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000,fee_eeg:10000,fee_basal:20000,fee_respi:40000,informa:20000};
+let pacientes=[], bloqueos=[], habilitaciones=[], CONFIG={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000};
 let OBRAS=[{nombre:'IOMA',cubreBase:'DIFERENCIAL',cubreDom:'NO'},{nombre:'OSPE',cubreBase:'TODO',cubreDom:'NO'},{nombre:'OSPRERA',cubreBase:'NADA',cubreDom:'NO'},{nombre:'OSDE',cubreBase:'TODO',cubreDom:'SI'},{nombre:'PARTICULAR',cubreBase:'NADA',cubreDom:'NO'}];
-let paso1={}, elegido=null, pacienteId=null, ordenData='';
+let tipoElegido='', ordenData='', elegido=null, datosPaso1={};
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function buscarOS(n){ let os=(n||'').toUpperCase(); return OBRAS.find(o=>os.includes(o.nombre)); }
 function calcularDebePagar(p){
@@ -19,145 +18,159 @@ function calcularDebePagar(p){
   if(!os) return {total:null, mensaje:'A CONFIRMAR - Llená la ficha'};
   let regla=buscarOS(os); if(!regla) return {total:null, mensaje:'A CONFIRMAR SEGÚN OBRA SOCIAL - Llená la ficha'};
   let extraDom=esDom?(esResp?CONFIG.dom_respi:CONFIG.dom_basal):0;
-  if(regla.nombre==='IOMA') return {total:CONFIG.ioma+extraDom, base:CONFIG.ioma, extraDom, esDom, mensaje:`IOMA: $${CONFIG.ioma.toLocaleString()} diferencial + $${extraDom.toLocaleString()} domicilio`};
-  if(regla.cubreBase==='TODO' && regla.cubreDom==='SI') return {total:0, base:0, extraDom, esDom, mensaje:'OSDE cubre todo. Paciente $0. Costo domicilio lo cubre OSDE.'};
-  if(regla.cubreBase==='TODO') return {total:extraDom, base:0, extraDom, esDom, mensaje:'Cubre estudio. Pagás solo domicilio $'+extraDom.toLocaleString()};
+  if(regla.nombre==='IOMA') return {total:CONFIG.ioma+extraDom, extraDom, esDom, mensaje:`IOMA: $${CONFIG.ioma.toLocaleString()} diferencial + $${extraDom.toLocaleString()} domicilio`};
+  if(regla.cubreBase==='TODO' && regla.cubreDom==='SI') return {total:0, extraDom, esDom, mensaje:'OSDE cubre todo. Paciente $0. Costo domicilio lo cubre OSDE.'};
+  if(regla.cubreBase==='TODO') return {total:extraDom, extraDom, esDom, mensaje:'Cubre estudio. Pagás solo domicilio $'+extraDom.toLocaleString()};
   let base=esEEG?CONFIG.eeg:esResp?CONFIG.respi:CONFIG.basal;
-  return {total:base+extraDom, base, extraDom, esDom, mensaje:`${regla.nombre} no cubre, paga como particular $${(base+extraDom).toLocaleString()}`};
+  return {total:base+extraDom, extraDom, esDom, mensaje:`${regla.nombre} no cubre, paga como particular $${(base+extraDom).toLocaleString()}`};
 }
 function slotsDelDia(fecha){
   let fISO=iso(fecha); let dow=fecha.getDay();
   let hab=habilitaciones.find(h=>h.fecha===fISO);
   if(hab){ if(hab.tipo==='EEG') return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; if(hab.tipo==='DOMICILIO') return [{h:'A CONVENIR',tipo:'DOMICILIO'}]; return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; }
+  if(tipoElegido==='DOMICILIO') return dow===0 ? [{h:'A CONVENIR',tipo:'DOMICILIO'}] : [];
+  if(tipoElegido==='EEG') return dow===4 ? [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'}] : [];
+  // PSG SENDA: Lun, Mar, Jue
   if(dow===1||dow===2){ let resp=pacientes.find(p=>p.fecha===fISO && p.hora==='23hs' && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO'); if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}]; return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; }
   if(dow===4){ let eeg=pacientes.find(p=>p.fecha===fISO && p.hora==='22hs' && (p.tipo_estudio||'').includes('EEG') && p.estado!=='CANCELADO'); let resp=pacientes.find(p=>p.fecha===fISO && p.hora==='23hs' && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO'); if(eeg && resp) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}]; if(eeg) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}]; return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; }
-  if(dow===0) return [{h:'A CONVENIR',tipo:'DOMICILIO'}];
   return [];
 }
-function mostrar(paso){
-  ['paso1','paso2','paso3','paso4'].forEach(id=>document.getElementById(id).style.display='none');
-  document.getElementById(paso).style.display='block';
-  document.getElementById('barra').style.width=paso==='paso1'?'25%':paso==='paso2'?'50%':paso==='paso3'?'75%':'100%';
-  window.scrollTo(0,0);
-}
-window.guardarPaso1=()=>{
-  let n=document.getElementById('nombre').value.trim(); let c=document.getElementById('celu').value.trim(); let t=document.getElementById('tipoTurno').value;
-  if(!n||!c) return alert('Poné nombre y celu');
-  paso1={nombre_paciente:n, telefono:c, tipo_estudio:t, es_domicilio:t.includes('DOMICILIO')};
-  renderDias(); mostrar('paso2');
+function mostrar(paso){ ['paso1','paso2','paso3','paso4'].forEach(id=>document.getElementById(id).style.display='none'); document.getElementById(paso).style.display='block'; document.getElementById('barra').style.width=paso==='paso1'?'25%':paso==='paso2'?'50%':paso==='paso3'?'75%':'100%'; window.scrollTo(0,0); }
+window.elegirTipo=(tipo, btn)=>{
+  tipoElegido=tipo;
+  document.querySelectorAll('.btn-tipo').forEach(b=>b.classList.remove('sel'));
+  btn.classList.add('sel');
+  document.getElementById('form1').style.display='block';
+  document.getElementById('labelTipo').innerText = tipo==='EEG' ? 'EEG - Solo particular' : tipo==='DOMICILIO' ? 'DOMICILIO - A convenir' : 'POLISOMNOGRAFÍA EN SENDA';
+  // Si es domicilio, mostramos domicilio en paso 1 también
+  document.getElementById('campoDomicilio1').style.display = tipo==='DOMICILIO' ? 'block' : 'none';
+  window.scrollTo(0, document.getElementById('form1').offsetTop-20);
 };
 window.leerOrden=(input)=>{
   let f=input.files[0]; if(!f) return;
   let r=new FileReader(); r.onload=()=>{ ordenData=r.result; document.getElementById('ordenOk').innerText='✅ Orden subida: '+f.name; }; r.readAsDataURL(f);
 };
+window.irDias=()=>{
+  let n=document.getElementById('nombre').value.trim(); let c=document.getElementById('celu').value.trim(); let diag=document.getElementById('diagnostico').value.trim();
+  if(!tipoElegido) return alert('Elegí primero: EEG, POLISOMNOGRAFÍA SENDA o DOMICILIO');
+  if(!n||!c) return alert('Poné nombre y celu');
+  if(!diag) return alert('Elegí por qué pedís el estudio');
+  datosPaso1={nombre_paciente:n, telefono:c, diagnostico:diag, domicilio_paso1:document.getElementById('domicilio1').value||''};
+  renderDias(); mostrar('paso2');
+};
 function renderDias(){
-  let hoy=new Date(); let html='';
-  for(let i=0;i<21;i++){ let d=new Date(hoy); d.setDate(hoy.getDate()+i); let fISO=iso(d);
+  let hoy=new Date(); let html=''; let encontrados=0;
+  for(let i=0;i<28;i++){ let d=new Date(hoy); d.setDate(hoy.getDate()+i); let fISO=iso(d);
     let slots=slotsDelDia(d); let bloq=bloqueos.find(b=>b.fecha===fISO);
     if(bloq || slots.length===0) continue;
-    html+=`<div class="dia"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>`;
+    let diaHtml=`<div class="dia"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>`;
+    let tieneLibre=false;
     slots.forEach(s=>{
       if(s.tipo==='BLOQ_RESP') return;
       let ocupado=pacientes.find(p=>p.fecha===fISO && p.hora===s.h && p.estado!=='CANCELADO');
-      if(ocupado) html+=`<button class="slot gris" disabled>OCUPADO ${s.h}</button>`;
-      else {
-        let label=s.tipo==='EEG'?`EEG ${s.h}`:s.tipo==='DOMICILIO'?`🏠 DOMICILIO - A CONVENIR`:s.tipo==='PSG_RESP'?`RESP 23-05hs`:`PSG ${s.h}`;
-        html+=`<button class="slot verde" onclick="elegirDia('${fISO}','${s.h}','${s.tipo}')">${label}</button>`;
-      }
+      if(ocupado) diaHtml+=`<button class="slot gris" disabled>OCUPADO ${s.h}</button>`;
+      else { tieneLibre=true; let label=s.tipo==='EEG'?`EEG ${s.h}`:s.tipo==='DOMICILIO'?`🏠 DOMICILIO - A CONVENIR`:s.tipo==='PSG_RESP'?`RESP 23-05hs`:`PSG ${s.h}`; diaHtml+=`<button class="slot verde" onclick="elegirDia('${fISO}','${s.h}','${s.tipo}')">${label}</button>`; }
     });
-    html+=`</div>`;
+    diaHtml+=`</div>`; if(tieneLibre){ html+=diaHtml; encontrados++; }
   }
-  document.getElementById('listaDias').innerHTML=html||'<p>No hay días libres en los próximos 21 días, escribinos.</p>';
+  document.getElementById('listaDias').innerHTML=html||'<p>No hay días libres, escribinos al 2215983871.</p>';
+  document.getElementById('tituloDias').innerText = tipoElegido==='EEG' ? 'EEG - Jueves' : tipoElegido==='DOMICILIO' ? 'DOMICILIO - Domingos' : 'POLISOMNOGRAFÍA EN SENDA - Lun, Mar, Jue';
 }
 window.elegirDia=(fecha,hora,tipo)=>{
   elegido={fecha,hora,tipo};
-  document.getElementById('resumenElegido').innerText=`Elegiste: ${fecha} - ${hora} - ${tipo} - ${paso1.tipo_estudio}`;
-  document.getElementById('tipoFicha').value=paso1.tipo_estudio;
+  document.getElementById('resumenElegido').innerText=`Elegiste: ${fecha} - ${hora} - ${tipo} - ${tipoElegido}`;
+  document.getElementById('tipoFicha').value = tipoElegido==='EEG' ? 'EEG 1H' : tipoElegido==='DOMICILIO' ? 'PSG_DOMICILIO - A CONVENIR' : 'PSG NOC';
+  document.getElementById('domicilioFicha').value = datosPaso1.domicilio_paso1||'';
   mostrar('paso3');
 };
-window.guardarFicha=async()=>{
+window.enviarPedido=async()=>{
   let os=document.getElementById('obra_social').value.trim()||'PARTICULAR';
   let tipo=document.getElementById('tipoFicha').value;
-  if(tipo.includes('EEG') && !os.toUpperCase().includes('PARTICULAR')){ alert('⚠️ EEG solo particular, no por obra social. Se pone PARTICULAR.'); os='PARTICULAR'; }
-  let data={
-    nombre_paciente:paso1.nombre_paciente, telefono:paso1.telefono,
-    fecha:elegido.fecha, hora:elegido.hora, tipo_estudio:tipo,
-    es_domicilio:paso1.es_domicilio || tipo.includes('DOMICILIO'),
-    obra_social:os, nro_afiliado:document.getElementById('nro_afiliado').value,
-    dni:document.getElementById('dni').value, domicilio:document.getElementById('domicilio').value,
-    localidad:document.getElementById('localidad').value, diagnostico:document.getElementById('diagnostico').value,
+  if(tipo.includes('EEG') && !os.toUpperCase().includes('PARTICULAR')){ alert('⚠️ EEG solo particular. Se pone PARTICULAR.'); os='PARTICULAR'; }
+  let data={ nombre_paciente:datosPaso1.nombre_paciente, telefono:datosPaso1.telefono, diagnostico:datosPaso1.diagnostico,
+    fecha:elegido.fecha, hora:elegido.hora, tipo_estudio:tipo, es_domicilio:tipoElegido==='DOMICILIO',
+    obra_social:os, nro_afiliado:document.getElementById('nro_afiliado').value, dni:document.getElementById('dni').value,
+    domicilio:document.getElementById('domicilioFicha').value, localidad:document.getElementById('localidad').value,
     fecha_nac:document.getElementById('fecha_nac').value, edad:document.getElementById('edad').value,
-    orden_foto:ordenData, orden_url:ordenData, tiene_orden:!!ordenData,
-    estado:'PENDIENTE', fecha_creacion:new Date().toISOString()
-  };
+    medicacion:document.getElementById('medicacion').value, orden_foto:ordenData, orden_url:ordenData, tiene_orden:!!ordenData,
+    estado:'PENDIENTE', fecha_creacion:new Date().toISOString() };
   let calc=calcularDebePagar(data);
-  data.plata_total=calc.total; data.plata_base=calc.base; data.plata_extra_domicilio=calc.extraDom; data.debe_pagar_paciente=calc.total; data.mensaje_costo=calc.mensaje;
+  data.plata_total=calc.total; data.plata_extra_domicilio=calc.extraDom; data.debe_pagar_paciente=calc.total; data.mensaje_costo=calc.mensaje;
   let ref=await addDoc(collection(db,"pacientes_senda"), data);
-  pacienteId=ref.id;
-  // Paso 4 - PDF automático con domicilio y cobro correctos
+  let id=ref.id;
   let esDom=data.es_domicilio;
-  document.getElementById('pdfResumen').innerHTML=`
-    <b>${data.nombre_paciente}</b><br>${data.fecha} - ${data.hora} - ${tipo}<br>
-    <b>Lugar:</b> ${esDom?('DOMICILIO DEL PACIENTE - '+(data.domicilio||data.localidad||'')):'SENDA - 56 N° 1321 e/ 21 y 22'}<br>
-    <b>Debe pagar:</b> ${calc.total!==null?('$'+calc.total.toLocaleString()+' - '+calc.mensaje):'A CONFIRMAR - Ya tenemos tu OS, te mandamos los costos por WhatsApp'}<br>
-    ${data.tiene_orden?'✅ Orden subida, ya la vemos nosotros':''}
-  `;
-  document.getElementById('btnPDF').href=`pdf_turno.html?id=${pacienteId}`;
-  document.getElementById('btnFicha').href=`ficha_paciente.html?id=${pacienteId}`;
+  let lugarTxt = esDom ? 'DOMICILIO DEL PACIENTE - '+(data.domicilio||data.localidad||'') : 'SENDA - 56 N° 1321 e/ 21 y 22';
+  let costoTxt = calc.total!==null ? ('$'+calc.total.toLocaleString()+' - '+calc.mensaje) : 'A CONFIRMAR SEGÚN TU OBRA SOCIAL - Te mandamos los costos';
+  document.getElementById('resumenFinal').innerHTML=`<b>${data.nombre_paciente}</b><br>${data.fecha} - ${data.hora} - ${tipo}<br><b>Lugar:</b> ${lugarTxt}<br><b>Debe pagar:</b> ${costoTxt}<br>${data.tiene_orden?'✅ Orden subida':''}`;
+  document.getElementById('btnPDF').href=`pdf_turno.html?id=${id}`;
+  document.getElementById('btnFicha').href=`ficha_paciente.html?id=${id}`;
+  // WhatsApp de pedido de turno
+  let texto=`📩 PEDIDO DE TURNO - SENDA\n\nHola, quiero pedir turno:\n👤 ${data.nombre_paciente}\n📱 ${data.telefono}\n🧪 ${tipo}\n📅 ${data.fecha} - ${data.hora}\n📍 ${lugarTxt}\n🩺 Motivo: ${data.diagnostico}\n🏥 Obra social: ${os} - Afiliado: ${data.nro_afiliado||''}\n🏠 Domicilio: ${data.domicilio||''} - ${data.localidad||''}\n💰 Costo: ${costoTxt}\n\n📄 PDF: ${BASE}/pdf_turno.html?id=${id}\n📝 Ficha: ${BASE}/ficha_paciente.html?id=${id}\n${data.tiene_orden?'📄 Orden subida en la ficha':''}`;
+  document.getElementById('btnWA').href=`https://wa.me/5492215983871?text=${encodeURIComponent(texto)}`;
+  document.getElementById('textoWA').innerText=texto;
   mostrar('paso4');
 };
-async function cargar(){
-  let s1=await getDoc(doc(db,"config_senda","precios")); if(s1.exists()) CONFIG={...CONFIG, ...s1.data()};
-  let s2=await getDoc(doc(db,"config_senda","obras_sociales")); if(s2.exists() && s2.data().lista) OBRAS=s2.data().lista;
-}
+async function cargar(){ let s1=await getDoc(doc(db,"config_senda","precios")); if(s1.exists()) CONFIG={...CONFIG, ...s1.data()}; let s2=await getDoc(doc(db,"config_senda","obras_sociales")); if(s2.exists() && s2.data().lista) OBRAS=s2.data().lista; }
 cargar();
 onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacientes.push({id:d.id,...d.data()})); if(document.getElementById('paso2').style.display==='block') renderDias();});
 onSnapshot(collection(db,"bloqueos_senda"),s=>{bloqueos=[];s.forEach(d=>bloqueos.push({id:d.id,...d.data()}));});
 onSnapshot(collection(db,"habilitaciones_senda"),s=>{habilitaciones=[];s.forEach(d=>habilitaciones.push({id:d.id,...d.data()}));});
 </script>
-<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:460px;margin:0 auto}.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;text-align:center}.top b{font-size:18px}.top span{font-size:12px;color:#9FB3A8}.barraWrap{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:12px 0}.barraWrap i{display:block;height:100%;background:#00E676;width:25%;transition:width .3s}.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}.card h3{color:#00E676;font-size:13px;letter-spacing:1.5px;margin:0 0 12px}label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700}input,select{width:100%;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;padding:14px;font-size:15px}input:focus{border-color:#00E676}button{cursor:pointer}.btn{width:100%;background:#00E676;color:#000;border:0;padding:16px;border-radius:16px;font-weight:900;font-size:16px;margin-top:14px}.btn2{width:100%;background:#25332C;color:#fff;border:0;padding:14px;border-radius:14px;font-weight:800;margin-top:8px}.dia{background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:10px;margin:8px 0}.slot{width:100%;padding:10px;margin:4px 0;border-radius:10px;font-weight:800;border:0;text-align:left}.slot.verde{background:#0E3B22;color:#00E676;border:1px solid #00E676}.slot.gris{background:#222;color:#888}details{background:#111A16;border:2px solid #25332C;border-radius:12px;padding:12px;margin-top:10px}summary{cursor:pointer;font-weight:900}</style></head><body><div class="box">
-<div class="top"><b>🌙 SENDA - Sacar Turno</b><br><span>PSG NOC • La Plata • 1) Datos + Orden → 2) Día → 3) Ficha → 4) PDF</span></div>
+<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:460px;margin:0 auto}.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;text-align:center}.top b{font-size:18px}.top span{font-size:12px;color:#9FB3A8}.barraWrap{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:12px 0}.barraWrap i{display:block;height:100%;background:#00E676;width:25%;transition:width .3s}.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}.card h3{color:#00E676;font-size:13px;letter-spacing:1.5px;margin:0 0 12px}label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700}input,select{width:100%;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;padding:14px;font-size:15px}.btn-tipo{flex:1;padding:14px 6px;border-radius:14px;border:2px solid #25332C;background:#151F1B;color:#fff;font-weight:900;font-size:13px;cursor:pointer;text-align:center}.btn-tipo.sel{background:#00E676;color:#000;border-color:#00E676}.btn{width:100%;background:#00E676;color:#000;border:0;padding:16px;border-radius:16px;font-weight:900;font-size:16px;margin-top:14px;cursor:pointer}.btn2{width:100%;background:#25332C;color:#fff;border:0;padding:14px;border-radius:14px;font-weight:800;margin-top:8px;cursor:pointer}.dia{background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:10px;margin:8px 0}.slot{width:100%;padding:10px;margin:4px 0;border-radius:10px;font-weight:800;border:0;text-align:left}.slot.verde{background:#0E3B22;color:#00E676;border:1px solid #00E676}.slot.gris{background:#222;color:#888}details{background:#111A16;border:2px solid #25332C;border-radius:12px;padding:12px;margin-top:10px}summary{cursor:pointer;font-weight:900}</style></head><body><div class="box">
+<div class="top"><b>🌙 SENDA - Sacar Turno</b><br><span>PSG NOC • La Plata</span></div>
 <div class="barraWrap"><i id="barra"></i></div>
 
 <div id="paso1">
-  <div class="card"><h3>1. TUS DATOS + ORDEN</h3>
+  <div class="card"><h3>1. ¿QUÉ ESTUDIO NECESITÁS?</h3>
+    <div style="display:flex;gap:8px">
+      <button class="btn-tipo" onclick="elegirTipo('EEG',this)">🧠<br>EEG</button>
+      <button class="btn-tipo" onclick="elegirTipo('SENDA',this)">🌙<br>POLISOMNOGRAFÍA<br>SENDA</button>
+      <button class="btn-tipo" onclick="elegirTipo('DOMICILIO',this)">🏠<br>DOMICILIO</button>
+    </div>
+    <p id="labelTipo" style="font-size:12px;color:#00E676;text-align:center;margin-top:8px"></p>
+  </div>
+  <div id="form1" class="card" style="display:none"><h3>DATOS + MOTIVO + ORDEN</h3>
+    <label>¿Por qué pedís el estudio? - Diagnóstico / Motivo</label>
+    <select id="diagnostico"><option value="">Elegí el motivo...</option><option>Ronquidos</option><option>Apnea del sueño - Se corta la respiración</option><option>Insomnio - No puedo dormir</option><option>Me despierto muchas veces</option><option>Somnolencia diurna - Me duermo de día</option><option>Epilepsia / Convulsiones - EEG</option><option>Desmayos / Síncope</option><option>Dolor de cabeza al despertar</option><option>Niño - Ronca / Apnea / Problemas para dormir</option><option>Control / Seguimiento</option><option>Otro - Lo escribo en observaciones</option></select>
     <label>Nombre y apellido</label><input id="nombre" placeholder="Ej: Juan Pérez">
     <label>Celular / WhatsApp</label><input id="celu" placeholder="Ej: 221 123-4567">
-    <label>Qué estudio necesitás</label><select id="tipoTurno"><option>PSG_BASAL 2hs</option><option>PSG_RESPIRATORIO 6hs</option><option>EEG</option><option>PSG_DOMICILIO - A CONVENIR (costo extra)</option></select>
+    <div id="campoDomicilio1" style="display:none"><label>Domicilio - Para domicilio</label><input id="domicilio1" placeholder="Calle, número, entre calles"></div>
     <label>Subir orden médica (foto / PDF)</label><input id="ordenFile" type="file" accept="image/*,.pdf" onchange="leerOrden(this)">
     <p id="ordenOk" style="font-size:12px;color:#00E676"></p>
-    <p style="font-size:12px;color:#9FB3A8">La orden la vemos nosotros en tu ficha. No la tenés que traer impresa si ya la subiste.</p>
+    <p style="font-size:12px;color:#9FB3A8">La orden la vemos nosotros en tu ficha. Si ya la subiste, no la traigas impresa.</p>
+    <button class="btn" onclick="irDias()">Ver días y horarios disponibles →</button>
   </div>
-  <button class="btn" onclick="guardarPaso1()">Ver días disponibles →</button>
-  <details><summary>ℹ️ ¿Cómo funciona?</summary><p style="font-size:13px;color:#9FB3A8">Ponés tus datos, subís la orden, elegís día, llenás tu ficha con obra social y domicilio, y te sale el PDF con lugar y costo correctos. Si es domicilio, el PDF dice DOMICILIO DEL PACIENTE, no la dirección de SENDA.</p></details>
+  <details><summary>ℹ️ ¿Cómo funciona?</summary><p style="font-size:13px;color:#9FB3A8">Elegís EEG, SENDA o DOMICILIO, ponés motivo, nombre, celu y subís la orden. Elegís día, llenás tu ficha con obra social y domicilio, y te sale el WhatsApp de pedido de turno + PDF.</p></details>
 </div>
 
 <div id="paso2" style="display:none">
-  <div class="card"><h3>2. ELEGÍ DÍA Y HORARIO</h3><p style="font-size:13px;color:#9FB3A8">Solo días libres. Domingo es domicilio.</p><div id="listaDias"></div></div>
+  <div class="card"><h3>2. ELEGÍ DÍA Y HORARIO</h3><p id="tituloDias" style="font-size:13px;color:#9FB3A8"></p><div id="listaDias"></div></div>
   <button class="btn2" onclick="mostrar('paso1')">← Volver</button>
 </div>
 
 <div id="paso3" style="display:none">
-  <div class="card"><h3>3. LLENÁ TUS DATOS Y TU FICHA</h3><p id="resumenElegido" style="background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;font-size:13px"></p>
+  <div class="card"><h3>3. LLENÁ TUS DATOS - LISTA COMPLETA</h3><p id="resumenElegido" style="background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;font-size:13px"></p>
     <label>Tipo de estudio</label><input id="tipoFicha" readonly>
     <label>Obra social</label><input id="obra_social" placeholder="IOMA / PARTICULAR / OSDE / OSPE / OSPRERA / OTRA">
     <label>N° Afiliado</label><input id="nro_afiliado" placeholder="Si no tenés, dejalo vacío">
     <label>DNI</label><input id="dni" placeholder="Ej: 34.567.890">
-    <label>Domicilio - Importante si es domicilio</label><input id="domicilio" placeholder="Calle, número, entre calles">
+    <label>Domicilio</label><input id="domicilioFicha" placeholder="Calle, número, entre calles">
     <label>Localidad</label><input id="localidad" placeholder="Ej: La Plata">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>F. Nacimiento</label><input id="fecha_nac" type="date"></div><div><label>Edad</label><input id="edad"></div></div>
-    <label>Diagnóstico / Motivo</label><input id="diagnostico" placeholder="Ej: Ronquidos, apnea">
+    <label>Medicación</label><input id="medicacion" placeholder="Ej: Enalapril a la noche">
+    <p style="font-size:12px;color:#9FB3A8">Si es domicilio, el PDF va a decir DOMICILIO DEL PACIENTE, no la dirección de SENDA.</p>
   </div>
-  <button class="btn" onclick="guardarFicha()">✅ TERMINAR Y VER MI PDF →</button>
+  <button class="btn" onclick="enviarPedido()">✅ PEDIR TURNO POR WHATSAPP →</button>
   <button class="btn2" onclick="mostrar('paso2')">← Cambiar día</button>
 </div>
 
 <div id="paso4" style="display:none">
-  <div class="card"><h3>✅ TURNO PEDIDO - FALTA CONFIRMAR</h3><p id="pdfResumen" style="font-size:14px;line-height:1.6"></p>
-    <p style="font-size:12px;color:#9FB3A8">Ya tenemos tu obra social y domicilio. Te mandamos los costos por WhatsApp si era A CONFIRMAR. Tu PDF ya tiene el lugar correcto.</p>
+  <div class="card"><h3>✅ PEDIDO LISTO</h3><p id="resumenFinal" style="font-size:14px;line-height:1.6"></p>
+    <p style="font-size:12px;color:#9FB3A8">Ya tenemos tu obra social y domicilio. Si era A CONFIRMAR, te mandamos los costos por WhatsApp.</p>
   </div>
-  <a id="btnPDF" href="#" target="_blank"><button class="btn">📄 VER MI PDF</button></a>
+  <a id="btnWA" href="#" target="_blank"><button class="btn" style="background:#25D366">💬 ENVIAR PEDIDO POR WHATSAPP</button></a>
+  <a id="btnPDF" href="#" target="_blank"><button class="btn2">📄 VER MI PDF</button></a>
   <a id="btnFicha" href="#" target="_blank"><button class="btn2">📝 VER / EDITAR MI FICHA</button></a>
-  <p style="font-size:12px;text-align:center;color:#9FB3A8">Guardá este link, con el PDF vas al estudio.</p>
+  <details><summary>Ver mensaje que se manda</summary><p id="textoWA" style="font-size:12px;white-space:pre-wrap"></p></details>
 </div>
 </div></body></html>
