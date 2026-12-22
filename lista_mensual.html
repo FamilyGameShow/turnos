@@ -1,10 +1,16 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Lista Mensual Senda</title>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, collection, onSnapshot, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(firebaseConfig);const db=getFirestore(app);let todos=[];
-window.addEventListener('DOMContentLoaded',()=>{let mes=document.getElementById('filtroMes');mes.value=new Date().toISOString().slice(0,7);onSnapshot(collection(db,"pacientes_senda"),snap=>{todos=[];snap.forEach(d=>todos.push({id:d.id,...d.data()}));render();});});
+let CONFIG={fee_eeg:10000,fee_basal:20000,fee_respi:40000,informa:20000};
+async function cargarConfigLista(){
+  let snap=await getDoc(doc(db,"config_senda","precios"));
+  if(snap.exists()) CONFIG={...CONFIG, ...snap.data()};
+  render();
+}
+window.addEventListener('DOMContentLoaded',()=>{let mes=document.getElementById('filtroMes');mes.value=new Date().toISOString().slice(0,7);onSnapshot(collection(db,"pacientes_senda"),snap=>{todos=[];snap.forEach(d=>todos.push({id:d.id,...d.data()}));cargarConfigLista();});});
 window.render=function(){
   let mes=document.getElementById('filtroMes').value;
   let estado=document.getElementById('filtroEstado').value;
@@ -18,31 +24,52 @@ window.render=function(){
     if(rol==='INFORMANTE'&&(p.estado!=='A_INFORMAR'&&p.estado!=='INFORMADO'))return false;
     return true;
   });
-  let total=0;filtrados.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+  filtrados.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   if(!filtrados.length){ cont.innerHTML=`<div class="vacio">No hay pacientes con ese filtro.<br><span>Probá cambiar el mes o el estado.</span></div>`; }
   filtrados.forEach(p=>{
-    let color = p.estado==='PENDIENTE' ? '#FFD700' : p.estado==='CONFIRMADO' ? '#00E676' : p.estado==='CANCELADO' ? '#FF6B6B' : p.estado==='NUEVO' ? '#FFD700' : p.estado==='A_INFORMAR' ? '#38BDF8' : p.estado==='FINALIZADO' ? '#00E676' : p.estado==='FALTA_PAPELES' ? '#FF6B6B' : '#9FB3A8';
     let bg = p.estado==='PENDIENTE' ? 'background:#2A2200;color:#FFD700;border:1px solid #FFD700' : p.estado==='CONFIRMADO' ? 'background:#0A2E1F;color:#00E676;border:1px solid #00E676' : p.estado==='CANCELADO' ? 'background:#3A1111;color:#FF6B6B;border:1px solid #FF6B6B' : p.estado==='A_INFORMAR' ? 'background:#0A1E2E;color:#38BDF8;border:1px solid #38BDF8' : p.estado==='FINALIZADO' ? 'background:#0A2E1F;color:#00E676;border:1px solid #00E676' : 'background:#1F2E28;color:#fff;border:1px solid #25332C';
     let nombre = p.nombre_paciente || ((p.apellidos||'')+' '+(p.nombres||'')).trim() || 'Sin nombre';
     let div=document.createElement('div'); div.className='card';
-    // Plata solo ADMIN, TECNICO e INFORMANTE no ven plata
-    let plataHtml = rol==='ADMIN' ? `<div class="meta plata">💰 Total: $${Number(p.plata_total||0).toLocaleString()} ${p.plata_saldo?` • Saldo: $${p.plata_saldo}`:''}</div>` : '';
-    let extra = '';
+    let plataHtml = rol==='ADMIN' ? `<div class="meta plata">💰 Total: $${Number(p.plata_total||0).toLocaleString()} • Díaz: $${Number(p.plata_diaz||0).toLocaleString()} • Seba: $${Number(p.plata_seba||0).toLocaleString()} ${p.chk_extra_seba?'⭐ EXTRA SEBA':''} ${p.chk_quedate_mariel?'⭐ QUEDATE MARIEL':''}</div>` : '';
+    let extra='';
     if(p.estado==='CANCELADO' && p.motivo_cancelacion) extra+=`<div class="meta" style="color:#FF6B6B">❌ Canceló: ${p.motivo_cancelacion}</div>`;
-    if(p.motivo_mover) extra+=`<div class="meta" style="color:#FFD700">🔄 Pide mover: ${p.motivo_mover} - Nueva: ${p.fecha} ${p.hora}</div>`;
-    if(p.subtipo_domingo) extra+=`<div class="meta">🏠 ${p.subtipo_domingo}</div>`;
+    if(p.motivo_mover) extra+=`<div class="meta" style="color:#FFD700">🔄 Pide mover: ${p.motivo_mover}</div>`;
     div.innerHTML=`<div class="card-top"><a href="ficha.html?id=${p.id}" class="nro">N° ${p.nro_estudio||p.id}</a><span class="badge" style="${bg}">${p.estado||'NUEVO'}</span></div>
     <b class="nombre">${nombre}</b>
     <div class="meta">📅 ${p.fecha||'-'} &nbsp; 🕐 ${p.hora||''} &nbsp; 🌙 ${p.noche||''}</div>
     <div class="meta">📋 ${p.tipo_estudio||''} &nbsp; • &nbsp; 📍 ${p.lugar||(p.es_domicilio?'DOMICILIO':'SENDA')} &nbsp; • &nbsp; 🩺 ${p.diagnostico||''}</div>
-    <div class="meta">🏥 ${p.obra_social||''} ${p.nro_afiliado||''} &nbsp; • &nbsp; 📞 ${p.telefono||''}</div>
+    <div class="meta">🏥 ${p.obra_social||''} ${p.nro_afiliado||''} &nbsp; • &nbsp; 📞 ${p.telefono||''} &nbsp; • &nbsp; Técnico: ${p.tecnico||''} • Informa: ${p.informa||''}</div>
     ${plataHtml}
     ${extra}
     <a href="ficha.html?id=${p.id}" class="btn-ver">Ver ficha →</a>`;
     cont.appendChild(div);
-    total+=Number(p.plata_total||0);
   });
-  document.getElementById('totales').innerHTML=`<div class="tot-card"><span>Total mes ${rol==='ADMIN'?'':'- Solo ADMIN ve plata'}</span><b>${rol==='ADMIN'?'$'+total.toLocaleString():'***'}</b></div><div class="tot-card"><span>Pacientes</span><b>${filtrados.length}</b></div><div class="tot-card"><span>Turnos</span><b>Lun / Mar / Jue noche</b></div>`;
+  // Resumen Mariel + Díaz + Seba + Informa - con precios editables
+  let marielEEG = filtrados.filter(p=>p.tecnico==='MARIEL' && (p.tipo_estudio||'').includes('EEG')).length;
+  let marielBasal = filtrados.filter(p=>p.tecnico==='MARIEL' && !(p.tipo_estudio||'').includes('EEG') && !(p.tipo_estudio||'').includes('APNEAS') && !(p.tipo_estudio||'').includes('RESP') && !(p.tipo_estudio||'').includes('6HS')).length;
+  let marielResp = filtrados.filter(p=>p.tecnico==='MARIEL' && ((p.tipo_estudio||'').includes('APNEAS')||(p.tipo_estudio||'').includes('RESP')||(p.tipo_estudio||'').includes('6HS'))).length;
+  let totalMariel = marielEEG*CONFIG.fee_eeg + marielBasal*CONFIG.fee_basal + marielResp*CONFIG.fee_respi;
+  let adelantoMariel = filtrados.filter(p=>p.chk_quedate_mariel).reduce((s,p)=>s+(Number(p.plata_total)||0),0);
+  let debeMariel = totalMariel - adelantoMariel;
+  let totalDiaz = filtrados.reduce((s,p)=>s+(Number(p.plata_diaz)||0),0);
+  let totalSeba = filtrados.reduce((s,p)=>s+(Number(p.plata_seba)||0),0);
+  let totalInforma = filtrados.reduce((s,p)=>s+(Number(p.plata_informa)||0),0);
+  let totalDomSeba = filtrados.reduce((s,p)=>s+(Number(p.plata_extra_domicilio)||0),0);
+  let totalMes = filtrados.reduce((s,p)=>s+(Number(p.plata_total)||0),0);
+  document.getElementById('totales').innerHTML=`
+    <div class="tot-card"><span>Total mes</span><b>${rol==='ADMIN'?'$'+totalMes.toLocaleString():'***'}</b></div>
+    <div class="tot-card"><span>Pacientes</span><b>${filtrados.length}</b></div>
+    <div class="tot-card"><span>Mariel EEG ${marielEEG} x $${CONFIG.fee_eeg.toLocaleString()}</span><b>$${(marielEEG*CONFIG.fee_eeg).toLocaleString()}</b></div>
+    <div class="tot-card"><span>Mariel Basal ${marielBasal} x $${CONFIG.fee_basal.toLocaleString()}</span><b>$${(marielBasal*CONFIG.fee_basal).toLocaleString()}</b></div>
+    <div class="tot-card"><span>Mariel Respi ${marielResp} x $${CONFIG.fee_respi.toLocaleString()}</span><b>$${(marielResp*CONFIG.fee_respi).toLocaleString()}</b></div>
+    <div class="tot-card"><span>Total Mariel</span><b>$${totalMariel.toLocaleString()}</b></div>
+    <div class="tot-card"><span>Adelanto Mariel (Quedate)</span><b>$${adelantoMariel.toLocaleString()}</b></div>
+    <div class="tot-card"><span>Le debés a Mariel</span><b>$${debeMariel.toLocaleString()}</b></div>
+    <div class="tot-card"><span>Díaz queda</span><b>$${rol==='ADMIN'?'$'+totalDiaz.toLocaleString():'***'}</b></div>
+    <div class="tot-card"><span>Seba queda</span><b>$${rol==='ADMIN'?'$'+totalSeba.toLocaleString():'***'}</b></div>
+    <div class="tot-card"><span>Domicilio Seba</span><b>$${rol==='ADMIN'?'$'+totalDomSeba.toLocaleString():'***'}</b></div>
+    <div class="tot-card"><span>Informa Fito/Sabrina</span><b>$${rol==='ADMIN'?'$'+totalInforma.toLocaleString():'***'}</b></div>
+  `;
 }
 </script>
 <style>
@@ -57,7 +84,7 @@ window.render=function(){
 input,select{width:100%;padding:14px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;font-size:15px;outline:none}
 input:focus,select:focus{border-color:#00E676}
 .btn-filtrar{width:100%;padding:15px;background:#00E676;color:#000;border:0;border-radius:14px;font-weight:900;font-size:15px;margin-top:12px;cursor:pointer;box-shadow:0 6px 20px rgba(0,230,118,.25)}
-#totales{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}
+#totales{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .tot-card{background:#111A16;border:1px solid #1F2E28;border-radius:14px;padding:12px;text-align:center}
 .tot-card span{font-size:11px;color:#9FB3A8;display:block}
 .tot-card b{font-size:15px;color:#FFD700}
