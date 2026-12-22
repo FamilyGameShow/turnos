@@ -17,22 +17,23 @@ function slotsDelDia(fecha){
     if(hab.tipo==='DOMICILIO') return [{h:'A CONVENIR',tipo:'DOMICILIO'}];
     return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
   }
-  if(dow===1||dow===2) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
+  if(dow===1||dow===2){
+    let resp=pacientes.find(p=>p.fecha===fISO && p.hora==='23hs' && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO');
+    if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}];
+    return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
+  }
   if(dow===4){
     let eeg22=pacientes.find(p=>p.fecha===fISO && p.hora==='22hs' && (p.tipo_estudio||'').includes('EEG') && p.estado!=='CANCELADO');
     let resp=pacientes.find(p=>p.fecha===fISO && p.hora==='23hs' && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO');
-    if(eeg22 && resp) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG_RESP'}];
+    if(eeg22 && resp) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}];
     if(eeg22) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
-    if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'}];
+    if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}];
     return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
   }
   if(dow===0) return [{h:'A CONVENIR',tipo:'DOMICILIO'}];
   return [];
 }
-// BUG ARREGLADO: solo fecha + hora, sin filtrar por tipo. Así epilepsia lunes 28 23hs SÍ aparece.
-function buscarPaciente(fechaISO,hora,tipo){
-  return pacientes.find(p=>p.fecha===fechaISO && p.hora===hora && p.estado!=='CANCELADO');
-}
+function buscarPaciente(fechaISO,hora,tipo){ return pacientes.find(p=>p.fecha===fechaISO && p.hora===hora && p.estado!=='CANCELADO'); }
 function render(){
   document.getElementById('selectorMes').value=mesActual.getMonth();
   document.getElementById('selectorAnio').value=mesActual.getFullYear();
@@ -53,11 +54,12 @@ function render(){
     else if(slots.length===0){ html+=`<div class="slot gris">NO LABORABLE</div><button class="btn-mini" onclick="document.getElementById('habFecha').value='${fISO}';document.getElementById('habFecha').scrollIntoView()">+ Habilitar este día</button>`; }
     else {
       slots.forEach(s=>{
+        if(s.tipo==='BLOQ_RESP'){ html+=`<div class="slot gris">${s.h}<br><small>⛔ Bloqueado por RESP 23-05hs</small></div>`; return; }
         let pac=buscarPaciente(fISO,s.h,s.tipo);
         if(pac){
           let col=pac.estado==='PENDIENTE'?'amarillo':'rojo';
           let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO - A CONVENIR` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
-          html+=`<button class="slot ${col}" onclick="abrirFicha('${pac.id}')">${label}<br><b>${(pac.nombre_paciente||'').split(' ')[0]}</b><br><small>${pac.diagnostico||''}</small><br><small>${pac.tipo_estudio||''}</small><br><small>${pac.estado==='PENDIENTE'?'⚠️ CONFIRMAR':''}${pac.estado==='CANCELADO'?'❌ CANCELADO':''}${pac.motivo_cancelacion?' - '+pac.motivo_cancelacion:''}${pac.motivo_mover?' - Pide mover: '+pac.motivo_mover:''}</small></button>`;
+          html+=`<button class="slot ${col}" onclick="abrirFicha('${pac.id}')">${label}<br><b>${(pac.nombre_paciente||'').split(' ')[0]}</b><br><small>${pac.diagnostico||''}</small><br><small>${pac.tipo_estudio||''}</small><br><small>${pac.estado==='PENDIENTE'?'⚠️ CONFIRMAR':''}${pac.motivo_cancelacion?' - ❌ '+pac.motivo_cancelacion:''}${pac.motivo_mover?' - Pide mover: '+pac.motivo_mover:''}</small></button>`;
         } else {
           let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO - A CONVENIR` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
           html+=`<button class="slot verde" onclick="nuevoPaciente('${fISO}','${s.h}','${s.tipo}')">${label}<br><small>LIBRE</small></button>`;
@@ -124,7 +126,7 @@ window.aplicarMover=async()=>{let f=document.getElementById('nuevaFecha').value;
 window.cambiar=(id)=>{ window.open(`ficha.html?id=${id}`,'_blank'); };
 window.nuevoPaciente=(fecha,hora,tipo)=>{
   document.getElementById('modal').style.display='flex';
-  document.getElementById('modalBody').innerHTML=`<h3>➕ Agregar manual - ${fecha} ${hora}</h3><p style="color:#9FB3A8;font-size:13px">Para cuando te piden por fuera, WhatsApp, etc. Domingo lo convenís vos a mano.</p><input id="mNombre" placeholder="Nombre y apellido"><input id="mTel" placeholder="Tel / WhatsApp"><input id="mDiag" placeholder="Motivo: Epilepsia, SAHOS..."><select id="mTipo" style="width:100%;padding:10px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><option value="PSG_BASAL 2hs">PSG Basal 2hs</option><option value="PSG_RESPIRATORIO 6hs">RESP 23-05hs</option><option value="EEG">EEG</option><option value="PSG_DOMICILIO - A CONVENIR (costo extra)">Domicilio - A Convenit (costo extra)</option></select><button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarManual('${fecha}','${hora}','${tipo}')">✅ GUARDAR EN AGENDA</button><button class="btn-gris" style="width:100%" onclick="cerrarModal()">Cancelar</button>`;
+  document.getElementById('modalBody').innerHTML=`<h3>➕ Agregar manual - ${fecha} ${hora}</h3><input id="mNombre" placeholder="Nombre y apellido"><input id="mTel" placeholder="Tel / WhatsApp"><input id="mDiag" placeholder="Motivo: Epilepsia, SAHOS..."><select id="mTipo" style="width:100%;padding:10px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><option value="PSG_BASAL 2hs">PSG Basal 2hs</option><option value="PSG_RESPIRATORIO 6hs">RESP 23-05hs</option><option value="EEG">EEG</option><option value="PSG_DOMICILIO - A CONVENIR (costo extra)">Domicilio - A Convenit (costo extra)</option></select><button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarManual('${fecha}','${hora}','${tipo}')">✅ GUARDAR EN AGENDA</button><button class="btn-gris" style="width:100%" onclick="cerrarModal()">Cancelar</button>`;
 };
 window.guardarManual=async(fecha,hora,tipo)=>{
   let n=document.getElementById('mNombre').value.trim(); let t=document.getElementById('mTel').value.trim(); let d=document.getElementById('mDiag').value.trim(); let tipoSel=document.getElementById('mTipo').value;
@@ -143,7 +145,7 @@ onSnapshot(collection(db,"habilitaciones_senda"),s=>{habilitaciones=[];s.forEach
 <style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:10px}.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button{cursor:pointer;border:0;border-radius:12px;padding:10px 14px;font-weight:900}.btn-verde{background:#00E676}.btn-amar{background:#FFD700}.btn-azul{background:#2196F3;color:#fff}.btn-rojo{background:#EF4444;color:#fff}.btn-gris{background:#25332C;color:#fff}.grilla{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}@media(max-width:800px){.grilla{grid-template-columns:repeat(2,1fr)}}.dia{background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:6px;min-height:130px}.dia.hab{border-color:#00E676}.dia.otro{opacity:.35}.dia.pasado{opacity:.6}.dia-head{display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px}.slot{width:100%;padding:7px;margin:3px 0;border-radius:9px;font-size:11px;font-weight:800;border:0;text-align:left;line-height:1.2}.slot.verde{background:#0E3B22;color:#00E676;border:1px solid #00E676}.slot.rojo{background:#4A1212;color:#fff;border:1px solid #EF4444}.slot.amarillo{background:#4A3A00;color:#FFD700;border:1px solid #FFD700}.slot.gris{background:#222;color:#888;text-align:center}.btn-mini{width:100%;background:#111;color:#888;font-size:10px;padding:6px}#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);align-items:center;justify-content:center;z-index:99}.modal-box{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:18px;width:92%;max-width:440px}.modal-box input{width:100%;padding:10px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px}select{padding:10px;background:#151F1B;color:#fff;border:2px solid #25332C;border-radius:10px;font-weight:900}</style></head><body>
 <div class="top"><h1 style="margin:0">🌙 SENDA - AGENDA</h1><select id="selectorMes" onchange="cambiarMes(this.value)"><option value="0">ENERO</option><option value="1">FEBRERO</option><option value="2">MARZO</option><option value="3">ABRIL</option><option value="4">MAYO</option><option value="5">JUNIO</option><option value="6">JULIO</option><option value="7">AGOSTO</option><option value="8">SEPTIEMBRE</option><option value="9">OCTUBRE</option><option value="10">NOVIEMBRE</option><option value="11">DICIEMBRE</option></select><select id="selectorAnio" onchange="cambiarAnio(this.value)"><option>2026</option><option>2027</option></select><button onclick="hoy()">HOY</button></div>
 <h2 id="tituloMes" style="color:#FFD700;margin:8px 0"></h2><p id="contador" style="color:#9FB3A8;font-size:13px"></p>
-<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12px"><span>🟢 Libre</span><span>🔴 Confirmado</span><span>🟡 Pendiente</span><span>⬜ Bloqueado / No laborable</span><span>✅ Habilitado</span></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12px"><span>🟢 Libre</span><span>🔴 Confirmado</span><span>🟡 Pendiente</span><span>⬜ Bloqueado / No laborable / Bloqueado por RESP</span><span>✅ Habilitado</span></div>
 <div style="background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:10px;margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b>⛔ Bloquear día:</b><input id="bloqFecha" type="date" style="padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><input id="bloqMotivo" type="text" placeholder="Motivo" style="flex:1;padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><button class="btn-rojo" onclick="bloquearDia()">BLOQUEAR</button></div>
 <div style="background:#0A2E1F;border:2px solid #00E676;border-radius:12px;padding:10px;margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b>✅ Habilitar día no laborable:</b><input id="habFecha" type="date" style="padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><input id="habMotivo" type="text" placeholder="Ej: Feriado 24/12 habilitado" style="flex:1;padding:10px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><select id="habTipo"><option value="PSG">PSG 21,23,01,03</option><option value="EEG">EEG + PSG</option><option value="DOMICILIO">Domicilio</option></select><button class="btn-verde" onclick="habilitarDia()">HABILITAR</button></div>
 <div id="grilla" class="grilla"></div>
