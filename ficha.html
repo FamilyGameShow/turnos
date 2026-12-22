@@ -1,16 +1,23 @@
-<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Ficha SENDA - PSG NOC</title>
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Ficha SENDA - PSG NOC</title>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(firebaseConfig);const db=getFirestore(app);
 let nro=new URLSearchParams(window.location.search).get('id');
+let CONFIG={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000,fee_eeg:10000,fee_basal:20000,fee_respi:40000,informa:20000};
+async function cargarConfigPlata(){
+  let snap=await getDoc(doc(db,"config_senda","precios"));
+  if(snap.exists()) CONFIG={...CONFIG, ...snap.data()};
+  if(!document.getElementById('plata_informa').value) document.getElementById('plata_informa').value=CONFIG.informa;
+  calcularPlata();
+}
 window.addEventListener('DOMContentLoaded',async()=>{
- if(!nro){document.getElementById('lblNro').innerText='NUEVO';return;}
+ if(!nro){document.getElementById('lblNro').innerText='NUEVO';cargarConfigPlata();return;}
  document.getElementById('lblNro').innerText=nro;
  let snap=await getDoc(doc(db,"pacientes_senda",nro));
  if(snap.exists()){let d=snap.data();for(let k in d){let el=document.getElementById(k);if(el){if(el.type==='checkbox'){el.checked=d[k]; if(el.checked) el.closest('.check')?.classList.add('on');}else el.value=d[k]||'';}}}
+ cargarConfigPlata();
 });
 window.guardar=async()=>{
  let data={};document.querySelectorAll('[id]').forEach(el=>{if(el.type==='checkbox')data[el.id]=el.checked;else if(el.id && el.tagName!=='BUTTON' && el.tagName!=='DIV' && el.tagName!=='SPAN')data[el.id]=el.value;});
@@ -28,6 +35,57 @@ window.tab=(t)=>{
   window.scrollTo(0,0);
 };
 window.toggleCheck=(el)=>{ el.classList.toggle('on', el.querySelector('input').checked); };
+window.calcularPlata=()=>{
+  let tipo=document.getElementById('tipo_estudio').value;
+  let os=(document.getElementById('obra_social').value||'').toUpperCase();
+  let lugar=document.getElementById('lugar').value;
+  let tecnico=document.getElementById('tecnico').value;
+  let esIOMA=os.includes('IOMA');
+  let esEEG=tipo.includes('EEG');
+  let esResp=tipo.includes('APNEAS')||tipo.includes('RESP')||tipo.includes('6HS')||tipo.includes('POLI');
+  let esExtraSeba=document.getElementById('chk_extra_seba')?.checked;
+  let esQuedateMariel=document.getElementById('chk_quedate_mariel')?.checked;
+  if(esEEG && lugar==='DOMICILIO'){ alert('⚠️ EEG NO se hace a domicilio. Solo SENDA.'); document.getElementById('lugar').value='SENDA'; lugar='SENDA'; }
+  if(esEEG && esIOMA){ alert('⚠️ EEG NO es por obra social. Solo particular.'); document.getElementById('obra_social').value='PARTICULAR'; os='PARTICULAR'; esIOMA=false; }
+  let base=0, extraDom=0, tecnicoFee=0;
+  if(esEEG){ base=CONFIG.eeg; extraDom=0; tecnicoFee=(lugar==='DOMICILIO'?0:CONFIG.fee_eeg); }
+  else if(esResp){ base=esIOMA?CONFIG.ioma:CONFIG.respi; extraDom=(lugar==='DOMICILIO'?CONFIG.dom_respi:0); tecnicoFee=(lugar==='DOMICILIO'?0:CONFIG.fee_respi); }
+  else { base=esIOMA?CONFIG.ioma:CONFIG.basal; extraDom=(lugar==='DOMICILIO'?CONFIG.dom_basal:0); tecnicoFee=(lugar==='DOMICILIO'?0:CONFIG.fee_basal); }
+  let esOtraOS = !esIOMA && !os.includes('PARTICULAR') && os!=='' && os!=='SIN';
+  if(esOtraOS){ if(esResp) base=CONFIG.respi; else if(!esEEG) base=CONFIG.basal; }
+  let total=base+extraDom;
+  document.getElementById('plata_total').value=total;
+  document.getElementById('plata_base').value=base;
+  document.getElementById('plata_diferencial').value=esIOMA?CONFIG.ioma:0;
+  document.getElementById('plata_extra_domicilio').value=extraDom;
+  document.getElementById('plata_tecnico_fee').value=tecnicoFee;
+  document.getElementById('tecnico_nombre').value=tecnico;
+  let informaFee=Number(document.getElementById('plata_informa').value||CONFIG.informa);
+  let marielFee = (tecnico==='MARIEL') ? tecnicoFee : 0;
+  let diazQueda, sebaQueda, cuenta='';
+  if(esQuedateMariel){ diazQueda=0; sebaQueda=extraDom; document.getElementById('plata_mariel').value=total; cuenta=`⭐ QUEDATE MARIEL: Mariel se queda $${total} como adelanto. Díaz 0.`; }
+  else if(esExtraSeba){ diazQueda=0; sebaQueda=total - marielFee - informaFee; document.getElementById('plata_mariel').value=marielFee; cuenta=`⭐ EXTRA SEBA: Base $${base} desviada a Seba. Díaz 0. Vos $${sebaQueda}`; }
+  else {
+    document.getElementById('plata_mariel').value=marielFee;
+    diazQueda = base - tecnicoFee - informaFee;
+    if(lugar==='DOMICILIO'){ sebaQueda = extraDom; cuenta=`🏠 DOMICILIO: Tenés $${base} de Díaz en mano, van a CUENTA EN DESCUENTO. Vos domicilio $${extraDom}. Díaz $${diazQueda}`; }
+    else if(esIOMA){ sebaQueda = tecnicoFee; cuenta=`IOMA: Tenés $${CONFIG.ioma} de Díaz, vos cobrás $${tecnicoFee}. Díaz te debe $${tecnicoFee-CONFIG.ioma}`; }
+    else if(esOtraOS){ sebaQueda = tecnicoFee; cuenta=`OTRA OS: Fee entero $${tecnicoFee}, sin descontar ${CONFIG.ioma}. Díaz $${diazQueda}`; }
+    else { sebaQueda = tecnicoFee; cuenta=`Particular: Tenés $${base} de Díaz. Le descontás fee $${tecnicoFee} + informa $${informaFee}. Le das a Díaz $${diazQueda}. Vos fee $${sebaQueda}`; }
+  }
+  document.getElementById('plata_diaz').value=diazQueda;
+  document.getElementById('plata_seba').value=sebaQueda;
+  document.getElementById('plata_cuenta_diaz_seba').value=cuenta;
+  let efectivo=Number(document.getElementById('plata_efectivo').value||0);
+  document.getElementById('plata_saldo').value=total - efectivo - marielFee - (esQuedateMariel?total:0) - (esExtraSeba?0:diazQueda) - informaFee;
+  document.getElementById('nota_plata').value=`Total ${total} = Base Díaz ${base} + Dom Seba ${extraDom} | Fee ${tecnicoFee} ${tecnico} | Informa ${informaFee} | Díaz ${diazQueda} | Seba ${sebaQueda}`;
+  let av=document.getElementById('avisoPlata'); if(av) av.innerText=cuenta;
+};
+window.addEventListener('DOMContentLoaded',()=>{
+  ['tipo_estudio','obra_social','lugar','tecnico','informa','plata_efectivo','plata_diaz','plata_informa'].forEach(id=>{
+    let el=document.getElementById(id); if(el) el.addEventListener('change', calcularPlata);
+  });
+});
 </script>
 <style>
 *{box-sizing:border-box;font-family:system-ui,sans-serif}body{background:#0B0F0D;color:#fff;padding:0;margin:0}
@@ -55,6 +113,7 @@ input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
 .sv{width:100%;background:#00E676;color:#000;border:none;padding:17px;border-radius:16px;font-weight:900;margin-top:14px;cursor:pointer;font-size:16px;box-shadow:0 6px 20px rgba(0,230,118,.35)}
 .links{text-align:center;margin-top:14px;font-size:13px}
 .links a{color:#00E676;text-decoration:none}
+.aviso{background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;font-size:13px;margin-top:8px}
 </style></head><body><div class="box">
 <div class="top"><div class="logo">S</div><div><b>FICHA SENDA - N° <span id="lblNro"></span></b><span>PSG NOC • La Plata</span></div></div>
 <div class="barraWrap"><i id="barra"></i></div>
@@ -64,7 +123,6 @@ input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
 <button id="bt_plata" class="bt" onclick="tab('plata')">3. PLATA<br>SOLO VOS</button>
 <button id="bt_est" class="bt" onclick="tab('est')">4. ESTADO<br>INFORME</button>
 </div>
-
 <div id="tab_datos" class="tab" style="display:block">
 <div class="card"><h3>👤 PACIENTE</h3>
 <label>APELLIDOS</label><input id="apellidos" placeholder="Ej: Pérez">
@@ -93,7 +151,6 @@ input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
 </div>
 <button class="sv" onclick="tab('tec')">Continuar a Técnico →</button>
 </div>
-
 <div id="tab_tec" class="tab">
 <div class="card"><h3>🛠️ ESTUDIO - TÉCNICO</h3>
 <label>COLABORACIÓN</label><select id="colaboracion"><option>BUENA</option><option>REGULAR</option><option>MALA</option><option>NO COLABORA</option></select>
@@ -115,7 +172,7 @@ input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
 <label class="check" onclick="toggleCheck(this)">TALLA <input id="chk_talla" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
 <label class="check" onclick="toggleCheck(this)">FOTO <input id="chk_foto" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
 <label class="check" onclick="toggleCheck(this)">MAIL <input id="chk_mail" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
-<label>INFORMA</label><input id="informa" value="FITO">
+<label>INFORMA</label><select id="informa"><option>FITO</option><option>SABRINA</option></select>
 </div>
 <div class="card"><h3>👶 NIÑOS - SOLO SI ES NIÑO</h3>
 <div class="seccion-titulo">NIÑOS</div>
@@ -127,26 +184,33 @@ input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
 <button class="sv" onclick="guardar()">💾 GUARDAR Y SEGUIR → PLATA</button>
 <button class="sv" style="background:#25332C;color:#fff;box-shadow:none" onclick="tab('datos')">← Volver a Datos</button>
 </div>
-
 <div id="tab_plata" class="tab">
 <div class="seccion-roja">🔒 SOLO VISIBLE ADMIN - sbproducciones@gmail.com</div>
-<div class="card"><h3>💰 PLATA</h3>
-<div class="fila"><div><label>TOTAL</label><input id="plata_total" type="number" placeholder="0"></div><div><label>EFECTIVO</label><input id="plata_efectivo" type="number" placeholder="0"></div></div>
-<label>DIFERENCIAL</label><input id="plata_diferencial" type="number" placeholder="0">
+<div class="aviso" id="avisoPlata">Se calcula solo con los precios de la agenda. Informa $20.000 por defecto, lo podés corregir.</div>
+<div class="card"><h3>💰 PLATA - Se calcula solo</h3>
+<label>TOTAL COBRADO</label><input id="plata_total" type="number" readonly>
+<div class="fila"><div><label>BASE - Es de DÍAZ</label><input id="plata_base" type="number" readonly></div><div><label>EXTRA DOMICILIO - Es de SEBA</label><input id="plata_extra_domicilio" type="number" readonly></div></div>
+<label>DIFERENCIAL IOMA - Es de Díaz, vos lo tenés como adelanto</label><input id="plata_diferencial" type="number" readonly>
+<label>EFECTIVO / ADELANTO QUE COBRASTE VOS</label><input id="plata_efectivo" type="number" placeholder="0">
 <label>TIPO DE COBRO</label><select id="tipo_cobro"><option>EFECTIVO ADELANTO</option><option>TRANSFERENCIA</option><option>OS</option><option>DOMICILIO MIO</option></select>
+<label>FEE TÉCNICO</label><input id="plata_tecnico_fee" type="number" readonly>
+<label class="check" onclick="toggleCheck(this)"><input id="chk_extra_seba" type="checkbox" onchange="calcularPlata();toggleCheck(this.closest('.check'))"> ⭐ ESTE PARTICULAR ME LO QUEDO YO - Extra para Seba</label>
+<label class="check" onclick="toggleCheck(this)"><input id="chk_quedate_mariel" type="checkbox" onchange="calcularPlata();toggleCheck(this.closest('.check'))"> ⭐ QUEDATE MARIEL - Adelanto de Mariel</label>
 </div>
 <div class="card"><h3>👥 REPARTO</h3>
-<div class="fila"><div><label>MARIEL</label><input id="plata_mariel" type="number" placeholder="0"></div><div><label>SEBA</label><input id="plata_seba" type="number" placeholder="0"></div></div>
-<div class="fila"><div><label>DÍAZ</label><input id="plata_diaz" type="number" placeholder="0"></div><div><label>SALDO</label><input id="plata_saldo" placeholder="0"></div></div>
-<label>NOTA</label><input id="nota_plata" placeholder="me quedo con efectivo">
+<div class="fila"><div><label>TÉCNICO</label><input id="tecnico_nombre" readonly></div><div><label>INFORMA - Fito / Sabrina - $20.000 por defecto</label><input id="plata_informa" type="number" value="20000"></div></div>
+<div class="fila"><div><label>MARIEL</label><input id="plata_mariel" type="number" readonly></div><div><label>DÍAZ - Dueño</label><input id="plata_diaz" type="number" readonly></div></div>
+<div class="fila"><div><label>SEBA - Lo que te queda</label><input id="plata_seba" type="number" readonly></div><div><label>SALDO</label><input id="plata_saldo" readonly></div></div>
+<label>CUENTA DÍAZ - SEBA</label><input id="plata_cuenta_diaz_seba" readonly>
+<label>NOTA</label><input id="nota_plata">
+<button class="sv" style="background:#FFD700;color:#000" onclick="calcularPlata()">🔄 RECALCULAR PLATA</button>
 </div>
 <button class="sv" onclick="guardar()">💾 GUARDAR PLATA</button>
 <button class="sv" style="background:#25332C;color:#fff;box-shadow:none" onclick="tab('tec')">← Volver a Técnico</button>
 </div>
-
 <div id="tab_est" class="tab">
 <div class="card"><h3>📊 ESTADO / INFORME</h3>
-<label>ESTADO</label><select id="estado"><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option></select>
+<label>ESTADO</label><select id="estado"><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option><option>PENDIENTE</option><option>CONFIRMADO</option><option>CANCELADO</option></select>
 <label>FALTA</label><select id="falta_papeles"><option>OK</option><option>FALTA AUTORIZACION</option><option>FALTA FIRMA</option><option>AFILIADO NO DISP</option></select>
 <label>N° ATI</label><input id="nro_ati" placeholder="Ej: 1376">
 <label>LINK ATI</label><input id="link_ati" placeholder="Pegá el link">
@@ -155,7 +219,6 @@ input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
 </div>
 <button class="sv" style="background:#25D366" onclick="guardar()">💾 GUARDAR Y CAMBIAR ESTADO</button>
 </div>
-
 <button class="sv" onclick="guardar()">💾 GUARDAR FICHA COMPLETA</button>
 <div class="links"><a href="admin_auto.html">← Admin Auto</a> | <a href="lista_mensual.html">Lista Mensual →</a></div>
 </div></body></html>
