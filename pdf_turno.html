@@ -5,23 +5,15 @@ import {getFirestore,doc,getDoc} from "https://www.gstatic.com/firebasejs/10.12.
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
 let id=new URLSearchParams(window.location.search).get('id');
-function diaSemana(fechaISO){
-  if(!fechaISO) return '';
-  let d=new Date(fechaISO+'T12:00:00');
-  let dias=['DOMINGO','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO'];
-  return dias[d.getDay()];
-}
-function formatearFecha(fechaISO){
-  if(!fechaISO) return '';
-  let p=fechaISO.split('-'); return p[2]+'/'+p[1];
-}
+function diaSemana(f){if(!f) return '';let d=new Date(f+'T12:00:00');return ['DOMINGO','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO'][d.getDay()];}
+function fmt(f){if(!f) return '';let p=f.split('-');return p[2]+'/'+p[1];}
 window.addEventListener('DOMContentLoaded',async()=>{
-  if(!id){document.getElementById('dia').innerText='-';return;}
+  if(!id) return;
   let snap=await getDoc(doc(db,"pacientes_senda",id));
-  if(!snap.exists()){document.body.innerHTML='Turno no encontrado';return;}
+  if(!snap.exists()){document.body.innerHTML='Turno no encontrado - ID: '+id;return;}
   let p=snap.data();
   document.getElementById('dia').innerText=diaSemana(p.fecha);
-  document.getElementById('fecha').innerText=formatearFecha(p.fecha);
+  document.getElementById('fecha').innerText=fmt(p.fecha);
   document.getElementById('hora').innerText=p.hora||'';
   document.getElementById('nombrePac').innerText=p.nombre_paciente||'';
   document.getElementById('tipoPac').innerText=p.tipo_estudio||'';
@@ -29,56 +21,15 @@ window.addEventListener('DOMContentLoaded',async()=>{
 });
 window.imprimir=()=>window.print();
 </script>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}
-.hoja{max-width:760px;margin:0 auto;padding:10px;background:#fff}
-.top{display:flex;align-items:center;gap:12px;border:2px solid #000;padding:6px 10px}
-.logo{font-size:12px;font-weight:900;line-height:1.1;text-align:center}
-.logo b{color:#E91E63;font-size:16px}
-.logo span{color:#009688;font-size:16px}
-.top h1{font-size:18px;font-weight:400;margin:0;text-align:center;flex:1;letter-spacing:.5px}
-.cuadro{border:3px solid #000;padding:10px 14px;margin:6px 0;text-align:center;font-size:28px;font-weight:700}
-.cuadro span{text-decoration:underline}
-.cuadro.hora{font-size:30px}
-.cuadro.lugar{font-size:28px;text-align:left}
-.aviso{text-align:center;font-size:15px;padding:6px 2px}
-.rojo{border:3px solid #C00000;padding:10px 14px;margin:6px 0;text-align:center}
-.rojo h3{margin:0 0 6px;font-size:16px;font-weight:400}
-.rojo ul{list-style:none;margin:0;padding:0;text-align:center;font-size:16px;line-height:1.6}
-.rojo li{font-weight:700}
-.rojo li b{font-weight:900}
-.info{font-size:16px;font-weight:700;line-height:1.5;padding:8px 2px;text-transform:uppercase}
-.tel{text-align:right;font-size:26px;font-weight:700;padding-right:6px}
-.paciente{text-align:center;font-size:15px;color:#333;margin-top:6px}
-.btn{width:100%;padding:14px;background:#00E676;border:0;border-radius:12px;font-weight:900;font-size:16px;margin-top:10px}
-.link-ficha{text-align:center;display:block;margin-top:10px;color:#007AFF;font-size:15px}
-@media print{ .btn,.link-ficha,.paciente{display:none} body{padding:0} .hoja{max-width:100%} }
-</style></head><body><div class="hoja">
-<div class="top">
-  <div class="logo">🔄 <b>SENDA</b><br><span>COMUNIDAD</span></div>
-  <h1>TURNO PARA ESTUDIO NEUROLOGICO</h1>
-</div>
-
+<style>*{box-sizing:border-box}body{margin:0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}.hoja{max-width:760px;margin:10px auto;padding:10px;background:#fff;border:6px solid #00C853}.top{display:flex;align-items:center;gap:12px;border:2px solid #000;padding:6px 10px}.logo{font-size:12px;font-weight:900;line-height:1.1;text-align:center}.logo b{color:#E91E63;font-size:16px}.logo span{color:#009688;font-size:16px}.top h1{font-size:18px;font-weight:400;margin:0;text-align:center;flex:1}.cuadro{border:3px solid #000;padding:10px 14px;margin:6px 0;text-align:center;font-size:28px;font-weight:700}.cuadro span{text-decoration:underline}.cuadro.hora{font-size:30px}.cuadro.lugar{font-size:28px;text-align:left}.aviso{text-align:center;font-size:15px;padding:6px 2px}.rojo{border:3px solid #C00000;padding:10px 14px;margin:6px 0;text-align:center}.rojo h3{margin:0 0 6px;font-size:16px;font-weight:400}.rojo ul{list-style:none;margin:0;padding:0;text-align:center;font-size:16px;line-height:1.6}.rojo li{font-weight:700}.info{font-size:16px;font-weight:700;line-height:1.5;padding:8px 2px;text-transform:uppercase}.tel{text-align:right;font-size:26px;font-weight:700;padding-right:6px}.paciente{text-align:center;font-size:15px;color:#333;margin-top:6px}.btn{width:100%;padding:14px;background:#00E676;border:0;border-radius:12px;font-weight:900;font-size:16px;margin-top:10px}.link-ficha{text-align:center;display:block;margin-top:10px;color:#007AFF;font-size:15px}@media print{ .btn,.link-ficha,.paciente{display:none} }</style></head><body><div class="hoja">
+<div class="top"><div class="logo">🔄 <b>SENDA</b><br><span>COMUNIDAD</span></div><h1>TURNO PARA ESTUDIO NEUROLOGICO</h1></div>
 <div class="cuadro">DIA: <span id="dia">MARTES</span> <span id="fecha">29/12</span> &nbsp; <span>a la noche</span></div>
 <div class="cuadro hora">HORA: <span id="hora">21hs</span></div>
 <div class="cuadro lugar">LUGAR: 56 N° 1321 e/ 21 y 22</div>
-
 <div class="aviso">En caso de no poder concurrir avisar con anticipacion para cambiar el turno</div>
-
-<div class="rojo">
-  <h3>El dia del estudio:</h3>
-  <ul>
-    <li>- el pelo lavado, pero seco, sin crema de enjuague ni otros productos</li>
-    <li>- sin esmalte de uñas</li>
-    <li>- privación de sueño suficiente como para dormir en el consultorio</li>
-    <li>- orden autorizada por obra social (IOMA NO SE AUTORIZA)</li>
-    <li>- traer orden impresa y autorización si es necesario</li>
-  </ul>
-</div>
-
+<div class="rojo"><h3>El dia del estudio:</h3><ul><li>- el pelo lavado, pero seco, sin crema de enjuague ni otros productos</li><li>- sin esmalte de uñas</li><li>- privación de sueño suficiente como para dormir en el consultorio</li><li>- orden autorizada por obra social (IOMA NO SE AUTORIZA)</li><li>- traer orden impresa y autorización si es necesario</li></ul></div>
 <div class="info">EL INFORME SERA ENVIADO DENTRO DE LOS 10 A 15 DIAS, EN FORMATO PDF,<br>POR FAVOR IMPRIMIRLO POR SI SE BORRA DE LOS MENSAJES.</div>
 <div class="tel">TEL: 2215983871</div>
-
 <p class="paciente">Paciente: <b id="nombrePac"></b> - <span id="tipoPac"></span></p>
 <a id="linkFicha" class="link-ficha" href="#">📝 Llenar mi ficha con obra social</a>
 <button class="btn" onclick="imprimir()">📄 DESCARGAR / IMPRIMIR PDF</button>
