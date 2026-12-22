@@ -1,158 +1,236 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SENDA - Reservar turno</title>
-<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui;background:#0B0F0D;color:#fff;display:flex;justify-content:center;padding:0}
-.app{width:100%;max-width:460px;background:#0B0F0D;min-height:100dvh;padding:20px 18px 100px;position:relative}
-.top{display:flex;align-items:center;gap:12px;margin-bottom:14px;background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:12px}
-.logo{width:48px;height:48px;background:#00C853;color:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;box-shadow:0 0 0 3px rgba(0,200,83,.25)}
-.top b{font-size:18px;color:#fff}
-.top span{font-size:12px;color:#9FB3A8;display:block}
-.barra{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:14px 0 20px}
-.barra i{display:block;height:100%;background:#00E676;transition:width .3s}
-.paso-label{font-size:11px;color:#00E676;letter-spacing:2px;font-weight:800;margin-bottom:8px}
-h1{font-size:26px;line-height:1.15;margin-bottom:8px;color:#fff}
-h1 span{color:#00E676}
-.sub{color:#B8C9C0;font-size:14px;line-height:1.5;margin-bottom:18px}
-.opcion{width:100%;text-align:left;background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:18px;margin:10px 0;cursor:pointer;display:flex;gap:14px;align-items:center}
-.opcion.sel{border-color:#00E676;background:#0A2E1F;box-shadow:0 0 0 2px rgba(0,230,118,.3)}
-.opcion .ico{font-size:30px;background:#1F2E28;width:54px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center}
-.opcion b{font-size:16px;display:block;color:#fff}
-.opcion small{color:#9FB3A8;font-size:13px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.chip{padding:16px 10px;border:2px solid #25332C;border-radius:16px;text-align:center;cursor:pointer;font-weight:800;background:#151F1B;color:#fff;font-size:15px}
-.chip small{font-weight:400;color:#9FB3A8;display:block;font-size:11px;margin-top:3px}
-.chip.sel{border-color:#00E676;background:#00C853;color:#000}
-.chip.sel small{color:#000}
-input{width:100%;padding:16px;border:2px solid #25332C;border-radius:16px;font-size:16px;margin:8px 0;outline:none;background:#151F1B;color:#fff}
-input::placeholder{color:#7A8A82}
-input:focus{border-color:#00E676;background:#0A2E1F}
-.btn{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:460px;padding:14px;background:#0B0F0D;border-top:1px solid #25332C;display:flex;gap:10px}
-.btn button{flex:1;padding:17px;border-radius:16px;border:0;font-weight:900;font-size:16px;cursor:pointer}
-.btn .back{background:#25332C;color:#fff}
-.btn .next{background:#00E676;color:#000;font-size:17px;box-shadow:0 6px 20px rgba(0,230,118,.35)}
-.btn .next:disabled{background:#25332C;color:#666;box-shadow:none}
-.resumen{background:#151F1B;border:1px solid #00E676;border-radius:16px;padding:16px;margin:12px 0;line-height:1.8;font-size:15px;color:#fff}
-.resumen b{color:#00E676}
-.alerta{background:#2A2200;border:1px solid #FFD700;border-radius:14px;padding:14px;font-size:13px;line-height:1.5;color:#FFE082;margin-top:12px}
-.ok{font-size:52px;text-align:center}
-</style>
-</head>
-<body>
-<div class="app">
-<div class="top"><div class="logo">S</div><div><b>SENDA COMUNIDAD</b><span>Turnos • La Plata</span></div></div>
-<div class="barra"><i id="barraProgreso" style="width:25%"></i></div>
-<div id="contenido"></div>
-</div>
-<div class="btn" id="barraBtns"></div>
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENDA - Pedir Turno</title>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {getFirestore,collection,getDocs,addDoc} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
+const app=initializeApp(cfg); const db=getFirestore(app);
+let tipoElegido=null, motivos=[], semanaOffset=0, pacientes=[], bloqueos=[], slotElegido=null;
 
-<script>
-const firebaseConfig = { apiKey: "AIzaSyCkHUBYGd7Kf1D5_JW8r-tF7sL_KmkxVFM", authDomain: "ahi-voy-laplata.firebaseapp.com", databaseURL: "https://ahi-voy-laplata-default-rtdb.firebaseio.com", projectId: "ahi-voy-laplata", storageBucket: "ahi-voy-laplata.firebasestorage.app", messagingSenderId: "562334741077", appId: "1:562334741077:web:0bf040ec518f5b1f1b1adc" };
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-const WHATSAPP_SENDA = "5492215983871";
+const DIAG_BASAL=['EPILEPSIA','CEFALEAS','AUSENCIAS','TICS'];
+const DIAG_RESP=['APNEAS','SAHOS','RONCOPATIA','BRUE','AMIGDALITIS','SINDROME DE DOWN','SINDROME DE CHIARI'];
 
-const ESTUDIOS = {
-  'diu': { nombre: 'PSG Diurno / Nocturno', desc: 'Estudio de sueño completo', dias: [1,2,4], horas: ['21:00','23:00','01:00','03:00'], icono: '🌙' },
-  'resp': { nombre: 'PSG Respiratoria', desc: 'Solo respiración durante el sueño', dias: [1,2,5,0], horas: ['23:00'], icono: '💨' },
-  'domi': { nombre: 'Domicilio de noche', desc: 'Vamos a tu casa, a convenir', dias: [], horas: [], icono: '🏠' }
+function fechaLocalISO(d){let y=d.getFullYear();let m=String(d.getMonth()+1).padStart(2,'0');let dia=String(d.getDate()).padStart(2,'0');return y+'-'+m+'-'+dia;}
+function nombreDia(fe){return ["DOM","LUN","MAR","MIE","JUE","VIE","SAB"][fe.getDay()];}
+
+// PASO 1
+window.elegirTipo=(t)=>{
+  tipoElegido=t;
+  document.querySelectorAll('.btn-tipo').forEach(b=>b.classList.remove('sel'));
+  document.getElementById('btn-'+t).classList.add('sel');
+  document.getElementById('paso2').style.display='block';
+  document.getElementById('paso3').style.display='none';
+  document.getElementById('paso4').style.display='none';
+  // Si es EEG, no necesita motivo, va directo a horarios
+  if(t==='EEG'){ document.getElementById('paso2').style.display='none'; document.getElementById('paso3').style.display='block'; }
 };
-const DIA_NOMBRE = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+// PASO 2 - Tildes
+window.toggleMotivo=(val,el)=>{
+  if(el.checked) motivos.push(val); else motivos=motivos.filter(m=>m!==val);
+  if(motivos.length>0){ document.getElementById('paso3').style.display='block'; }
+  else { document.getElementById('paso3').style.display='none'; }
+};
+window.agregarOtro=()=>{
+  let v=document.getElementById('otroDiag').value.trim().toUpperCase();
+  if(!v) return; 
+  // Se agrega solo a la lista, como pediste
+  let cont=document.getElementById('listaDiag');
+  let label=document.createElement('label'); label.className='check';
+  label.innerHTML=`<input type="checkbox" checked onchange="toggleMotivo('${v}',this)"> ${v} <small>(nuevo)</small>`;
+  cont.appendChild(label);
+  motivos.push(v);
+  document.getElementById('otroDiag').value='';
+  document.getElementById('paso3').style.display='block';
+  // Guardar en localStorage para que quede para la próxima
+  let guardados=JSON.parse(localStorage.getItem('senda_diags_extra')||'[]');
+  if(!guardados.includes(v)){ guardados.push(v); localStorage.setItem('senda_diags_extra',JSON.stringify(guardados)); }
+};
 
-let paso = 1;
-let sel = { estudio:'', fecha:'', hora:'', nombre:'', whats:'' };
-
-function render(){
-  const c = document.getElementById('contenido');
-  const btns = document.getElementById('barraBtns');
-  document.getElementById('barraProgreso').style.width = (paso*25)+'%';
-
-  if(paso===1){
-    c.innerHTML = `<div class="paso-label">PASO 1 DE 4</div><h1>¿Qué estudio <span>necesitás?</span></h1><p class="sub">Elegí uno. Después te mostramos solo los días que hay para ese estudio.</p>
-    ${Object.keys(ESTUDIOS).map(k=>`<button class="opcion ${sel.estudio===k?'sel':''}" onclick="elegirEstudio('${k}')"><span class="ico">${ESTUDIOS[k].icono}</span><span><b>${ESTUDIOS[k].nombre}</b><small>${ESTUDIOS[k].desc}</small></span></button>`).join('')}`;
-    btns.innerHTML = `<button class="next" ${!sel.estudio?'disabled':''} onclick="irPaso(2)">Continuar →</button>`;
+// PASO 4 - Mostrar horarios
+window.verHorarios=async()=>{
+  if(tipoElegido!=='EEG' && motivos.length===0) return alert('Tildá al menos un motivo');
+  // En real, acá subiría la orden a imgbb. Por ahora pedimos que la suba, si no, no sigue.
+  let orden=document.getElementById('ordenFile').files[0];
+  if(!orden) return alert('Subí la foto de la orden para constatar el diagnóstico');
+  document.getElementById('paso4').style.display='block';
+  semanaOffset=0;
+  await cargarDatos();
+  renderSemana();
+};
+async function cargarDatos(){
+  let s=await getDocs(collection(db,"pacientes_senda")); pacientes=[]; s.forEach(d=>pacientes.push({id:d.id,...d.data()}));
+  let b=await getDocs(collection(db,"bloqueos_senda")); bloqueos=[]; b.forEach(d=>bloqueos.push({id:d.id,...d.data()}));
+}
+function estaOcupado(fechaISO, hora){
+  // Bloqueado el día entero?
+  if(bloqueos.find(b=>b.fecha===fechaISO)) return true;
+  // Ya hay un paciente en ese día/hora?
+  return pacientes.some(p=>p.fecha===fechaISO && p.hora===hora && p.estado!=='CANCELADO');
+}
+function getDiasSemana(){
+  let hoy=new Date(); hoy.setHours(12,0,0,0);
+  // Lunes de esta semana + offset
+  let lunes=new Date(hoy); let diff=(hoy.getDay()===0?6:hoy.getDay()-1); lunes.setDate(hoy.getDate()-diff + semanaOffset*7);
+  let dias=[];
+  // Para RESP: Lun Mar Jue Dom. Para BASAL: Lun Mar Jue. Para EEG: solo Jue.
+  let esResp = motivos.some(m=>DIAG_RESP.includes(m));
+  let esBasal = motivos.some(m=>DIAG_BASAL.includes(m));
+  if(tipoElegido==='EEG'){
+    let jue=new Date(lunes); jue.setDate(lunes.getDate()+3); dias.push(jue);
+  } else if(esResp && !esBasal){
+    [0,1,3,6].forEach(off=>{let d=new Date(lunes); d.setDate(lunes.getDate()+off); dias.push(d);}); // Lun Mar Jue Dom (Dom es +6)
+    // Ordenar: Lun Mar Jue Dom
+    dias.sort((a,b)=>a-b);
+  } else if(esResp && esBasal){
+    // Si tiene de los dos, gana RESP 6hs
+    [0,1,3,6].forEach(off=>{let d=new Date(lunes); d.setDate(lunes.getDate()+off); dias.push(d);});
+    dias.sort((a,b)=>a-b);
+  } else {
+    [0,1,3].forEach(off=>{let d=new Date(lunes); d.setDate(lunes.getDate()+off); dias.push(d);});
   }
-  if(paso===2){
-    if(sel.estudio==='domi'){
-      c.innerHTML = `<div class="paso-label">PASO 2 DE 4</div><h1>Domicilio <span>de noche</span></h1><p class="sub">Este se coordina por WhatsApp, no tiene horario fijo.</p><div class="alerta">Tocá continuar y te dejamos el turno como "A convenir". Te escribimos para coordinar día y hora.</div>`;
-      sel.fecha = 'A convenir'; sel.hora = 'A convenir';
-      btns.innerHTML = `<button class="back" onclick="irPaso(1)">← Volver</button><button class="next" onclick="irPaso(3)">Continuar →</button>`;
-      return;
+  return dias;
+}
+function getHorarios(){
+  if(tipoElegido==='EEG') return ['22hs','21hs'];
+  let esResp = motivos.some(m=>DIAG_RESP.includes(m));
+  let esBasal = motivos.some(m=>DIAG_BASAL.includes(m));
+  if(esResp && !esBasal) return ['23hs'];
+  if(esResp && esBasal) return ['23hs']; // Gana RESP
+  if(tipoElegido==='DOMICILIO') return ['A CONVENIR'];
+  return ['21hs','23hs','01hs','03hs']; // BASAL
+}
+function renderSemana(){
+  let dias=getDiasSemana();
+  let horarios=getHorarios();
+  let html='';
+  let totalLibres=0, total212301Ocupados=0, total212301=0;
+  // Título semana
+  let primer=dias[0], ultimo=dias[dias.length-1];
+  document.getElementById('tituloSemana').innerText=`Semana del ${primer.getDate()}/${primer.getMonth()+1} al ${ultimo.getDate()}/${ultimo.getMonth()+1}`;
+  dias.forEach(d=>{
+    let iso=fechaLocalISO(d);
+    html+=`<div class="dia"><b>${nombreDia(d)} ${d.getDate()}/${d.getMonth()+1}</b>`;
+    if(tipoElegido==='DOMICILIO'){
+      let ocupado=estaOcupado(iso,'A CONVENIR') || bloqueos.find(b=>b.fecha===iso);
+      // Domicilio: solo Domingo, horario a convenir
+      if(d.getDay()!==0){ html+=`<div class="slot cerrado">Solo Domingos</div>`; }
+      else {
+        if(ocupado) html+=`<div class="slot ocupado">DOMINGO - OCUPADO</div>`;
+        else { html+=`<button class="slot libre" onclick="elegirSlot('${iso}','A CONVENIR')">DOMINGO - A CONVENIR ✅</button>`; totalLibres++; }
+      }
+    } else {
+      horarios.forEach(h=>{
+        let ocup=estaOcupado(iso,h);
+        if(['21hs','23hs','01hs'].includes(h)){ total212301++; if(ocup) total212301Ocupados++; }
+        if(ocup) html+=`<div class="slot ocupado">${h} - OCUPADO</div>`;
+        else { html+=`<button class="slot libre" onclick="elegirSlot('${iso}','${h}')">${h} - LIBRE ✅</button>`; totalLibres++; }
+      });
     }
-    const fechas = proximasFechas(sel.estudio, 14);
-    c.innerHTML = `<div class="paso-label">PASO 2 DE 4</div><h1>¿Qué día <span>te sirve?</span></h1><p class="sub">Solo te mostramos los días que hay para <b>${ESTUDIOS[sel.estudio].nombre}</b>. El próximo disponible es el primero.</p>
-    <div class="grid2">${fechas.map(f=>`<div class="chip ${sel.fecha===f.iso?'sel':''}" onclick="elegirFecha('${f.iso}')">${f.label}<br><small style="font-weight:400">${f.sub}</small></div>`).join('')}</div>`;
-    btns.innerHTML = `<button class="back" onclick="irPaso(1)">← Volver</button><button class="next" ${!sel.fecha?'disabled':''} onclick="irPaso(3)">Continuar →</button>`;
+    html+=`</div>`;
+  });
+  document.getElementById('grillaHorarios').innerHTML=html;
+  // BOTON PROXIMA SEMANA: se activa si 21,23,01 están todos ocupados, o si no queda nada libre
+  let btn=document.getElementById('btnProxSemana');
+  if(totalLibres===0 || (tipoElegido!=='EEG' && total212301>0 && total212301Ocupados===total212301)){
+    btn.style.display='block'; btn.innerText='➡️ VER PRÓXIMA SEMANA - Esta semana no quedan horarios cómodos';
+  } else {
+    btn.style.display='block'; btn.innerText='➡️ Ver próxima semana';
+    btn.style.opacity='0.7';
   }
-  if(paso===3){
-    if(sel.estudio==='domi'){ irPaso(4); return; }
-    const horas = ESTUDIOS[sel.estudio].horas;
-    c.innerHTML = `<div class="paso-label">PASO 3 DE 4</div><h1>¿A qué hora <span>venís?</span></h1><p class="sub">Día elegido: <b>${formatearFecha(sel.fecha)}</b></p><div class="grid2">${horas.map(h=>`<div class="chip ${sel.hora===h?'sel':''}" onclick="elegirHora('${h}')">${h} hs</div>`).join('')}</div>`;
-    btns.innerHTML = `<button class="back" onclick="irPaso(2)">← Volver</button><button class="next" ${!sel.hora?'disabled':''} onclick="irPaso(4)">Continuar →</button>`;
-  }
-  if(paso===4){
-    c.innerHTML = `<div class="paso-label">PASO 4 DE 4</div><h1>Ya casi, <span>dejanos tus datos</span></h1><p class="sub">Con esto te guardamos el turno. No te pedimos nada más ahora.</p>
-    <input id="inNombre" placeholder="Tu nombre y apellido" value="${sel.nombre}" oninput="sel.nombre=this.value; renderBtn4()">
-    <input id="inWhats" placeholder="Tu WhatsApp, ej: 221 123-4567" value="${sel.whats}" oninput="sel.whats=this.value; renderBtn4()">
-    <div class="resumen"><b>Resumen de tu turno:</b><br>📋 ${ESTUDIOS[sel.estudio].nombre}<br>📅 ${sel.fecha==='A convenir' ? 'A convenir' : formatearFecha(sel.fecha)}<br>🕐 ${sel.hora}</div>
-    <div class="alerta">Al reservar, te llega un WhatsApp con la confirmación y el PDF verde para traer.</div>`;
-    btns.innerHTML = `<button class="back" onclick="irPaso(3)">← Volver</button><button class="next" id="btnReservar" disabled onclick="reservar()">Reservar mi turno →</button>`;
-    renderBtn4();
-  }
-  if(paso===5){
-    c.innerHTML = `<div class="ok">✅</div><h1 style="text-align:center">¡Turno reservado!</h1><p class="sub" style="text-align:center">Ya te guardamos el lugar. Te llega el aviso por WhatsApp.</p>
-    <div class="resumen"><b>${sel.nombre}</b><br>📋 ${ESTUDIOS[sel.estudio].nombre}<br>📅 ${sel.fecha==='A convenir' ? 'A convenir' : formatearFecha(sel.fecha)}<br>🕐 ${sel.hora}<br>📱 ${sel.whats}</div>
-    <div class="alerta">¿Te equivocaste? Tenés botones para <b>Cambiar turno</b> o <b>Suspender turno</b> en el WhatsApp que te llega. No hace falta que llames.</div>`;
-    btns.innerHTML = `<button class="next" style="background:#25D366" onclick="abrirWhats()">Abrir WhatsApp →</button>`;
-  }
+  // Si es domicilio, el botón es para próximo domingo
+  if(tipoElegido==='DOMICILIO') btn.innerText='➡️ Ver próximo Domingo libre';
 }
-function renderBtn4(){
-  const b = document.getElementById('btnReservar');
-  if(!b) return;
-  b.disabled = !(sel.nombre.trim().length>2 && sel.whats.trim().length>=8);
-}
-function irPaso(n){ paso=n; render(); }
-function elegirEstudio(k){ sel.estudio=k; sel.fecha=''; sel.hora=''; render(); }
-function elegirFecha(iso){ sel.fecha=iso; sel.hora=''; render(); }
-function elegirHora(h){ sel.hora=h; render(); }
-function formatearFecha(iso){
-  const d = new Date(iso+'T12:00:00');
-  return DIA_NOMBRE[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth()+1);
-}
-function proximasFechas(tipo, cantDias){
-  const diasPermitidos = ESTUDIOS[tipo].dias;
-  let out=[]; let hoy = new Date();
-  for(let i=0;i<cantDias;i++){
-    let d = new Date(); d.setDate(hoy.getDate()+i);
-    if(diasPermitidos.includes(d.getDay())){
-      const iso = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-      out.push({ iso, label: DIA_NOMBRE[d.getDay()].slice(0,3)+' '+d.getDate()+'/'+(d.getMonth()+1), sub: i===0?'Hoy': i===1?'Mañana':'Disponible' });
-      if(out.length>=8) break;
-    }
-  }
-  return out;
-}
-async function reservar(){
-  const btn = document.getElementById('btnReservar'); btn.textContent='Guardando...'; btn.disabled=true;
-  try{
-    const docRef = await db.collection('senda_turnos').add({ estudio: sel.estudio, estudioNombre: ESTUDIOS[sel.estudio].nombre, fecha: sel.fecha, hora: sel.hora, nombre: sel.nombre.trim(), whats: sel.whats.trim(), estado: 'reservado', creado: Date.now() });
-    sel._id = docRef.id;
-    paso=5; render();
-    const texto = encodeURIComponent(`Hola SENDA! Reservé turno: ${ESTUDIOS[sel.estudio].nombre} - ${sel.fecha==='A convenir' ? 'A convenir' : formatearFecha(sel.fecha)} ${sel.hora} - Soy ${sel.nombre}. Mi WhatsApp es ${sel.whats}.`);
-    window.open('https://wa.me/'+WHATSAPP_SENDA+'?text='+texto, '_blank');
-  }catch(e){ alert('No se pudo guardar, probá de nuevo.'); btn.textContent='Reservar mi turno →'; btn.disabled=false; }
-}
-function abrirWhats(){
-  const texto = encodeURIComponent(`Hola, soy ${sel.nombre}, reservé ${ESTUDIOS[sel.estudio].nombre} para ${sel.fecha} ${sel.hora}.`);
-  window.open('https://wa.me/'+WHATSAPP_SENDA+'?text='+texto, '_blank');
-}
-render();
+window.siguienteSemana=()=>{ semanaOffset++; renderSemana(); };
+window.semanaAnterior=()=>{ if(semanaOffset>0){ semanaOffset--; renderSemana(); } };
+window.elegirSlot=(fecha,hora)=>{
+  slotElegido={fecha,hora};
+  document.querySelectorAll('.slot.libre').forEach(b=>b.classList.remove('elegido'));
+  event.target.classList.add('elegido');
+  document.getElementById('btnConfirmar').style.display='block';
+  document.getElementById('btnConfirmar').innerText=`✅ CONFIRMAR ${fecha} ${hora}`;
+};
+window.confirmarTurno=async()=>{
+  if(!slotElegido) return;
+  let nombre=document.getElementById('nombrePac').value.trim();
+  let tel=document.getElementById('telPac').value.trim();
+  if(!nombre||!tel) return alert('Poné nombre y teléfono');
+  let esResp = motivos.some(m=>DIAG_RESP.includes(m));
+  let esBasal = motivos.some(m=>DIAG_BASAL.includes(m));
+  let tipoFinal = tipoElegido==='EEG' ? 'EEG' : (tipoElegido==='DOMICILIO' ? 'PSG_DOMICILIO' : (esResp ? 'PSG_RESPIRATORIO 6hs' : 'PSG_BASAL 2hs'));
+  await addDoc(collection(db,"solicitudes_turnos"),{
+    nombre_paciente:nombre, telefono:tel, tipo_estudio:tipoFinal,
+    fecha_preferida:slotElegido.fecha, hora_preferida:slotElegido.hora,
+    diagnostico:motivos.join(', '), es_domicilio: tipoElegido==='DOMICILIO',
+    fecha_creacion:new Date().toISOString(), estado:'PENDIENTE'
+  });
+  alert('✅ Pedido enviado! Te confirmamos por WhatsApp. Turno: '+slotElegido.fecha+' '+slotElegido.hora);
+  location.reload();
+};
+window.onload=()=>{
+  // Cargar diagnósticos extra que agregaron antes
+  let guardados=JSON.parse(localStorage.getItem('senda_diags_extra')||'[]');
+  let cont=document.getElementById('listaDiag');
+  guardados.forEach(v=>{
+    let label=document.createElement('label'); label.className='check';
+    label.innerHTML=`<input type="checkbox" onchange="toggleMotivo('${v}',this)"> ${v} <small>(agregado)</small>`;
+    cont.appendChild(label);
+  });
+};
 </script>
-</body>
-</html>
+<style>
+*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.wrap{max-width:460px;margin:auto}
+h1{text-align:center;color:#00E676}h2{font-size:15px;color:#FFD700}
+.btn-tipo{width:100%;padding:18px;margin:6px 0;border:2px solid #25332C;background:#151F1B;color:#fff;border-radius:16px;font-size:16px;font-weight:900;cursor:pointer}
+.btn-tipo.sel{background:#00E676;color:#000;border-color:#00E676}
+.check{display:flex;gap:10px;background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:12px;margin:6px 0;font-size:14px}
+.check input{width:20px;height:20px;accent-color:#00E676}
+input[type=text],input[type=tel]{width:100%;padding:13px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:12px;margin:6px 0}
+.dia{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:12px;margin:10px 0}
+.dia b{font-size:14px}
+.slot{width:100%;padding:12px;margin:6px 0;border-radius:12px;font-weight:900;font-size:14px;border:0}
+.slot.libre{background:#00E676;color:#000;cursor:pointer}
+.slot.libre.elegido{background:#FFD700;outline:3px solid #fff}
+.slot.ocupado{background:#3F1212;color:#ff6b6b;border:1px solid #EF4444;cursor:not-allowed;text-decoration:line-through}
+.slot.cerrado{background:#111;color:#666}
+.btn-verde{width:100%;padding:16px;background:#00E676;color:#000;border:0;border-radius:14px;font-weight:900;font-size:16px;cursor:pointer;margin-top:10px}
+.btn-gris{width:100%;padding:14px;background:#25332C;color:#fff;border:0;border-radius:14px;font-weight:900;margin-top:8px;cursor:pointer}
+.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:12px 0}
+</style></head><body><div class="wrap">
+<h1>🌙 SENDA - Pedir Turno</h1>
+<div class="card"><h2>1️⃣ ¿Qué estudio te pidieron?</h2>
+<button id="btn-EEG" class="btn-tipo" onclick="elegirTipo('EEG')">🧠 EEG - 1 hora</button>
+<button id="btn-PSG" class="btn-tipo" onclick="elegirTipo('PSG')">🌙 POLISOMNOGRAFÍA - En SENDA</button>
+<button id="btn-DOMICILIO" class="btn-tipo" onclick="elegirTipo('DOMICILIO')">🏠 POLISOMNOGRAFÍA A DOMICILIO</button>
+</div>
+<div id="paso2" class="card" style="display:none"><h2>2️⃣ ¿Por qué te lo pidieron? Tildá lo que dice la orden</h2>
+<div id="listaDiag">
+<label class="check"><input type="checkbox" onchange="toggleMotivo('EPILEPSIA',this)"> Epilepsia</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('CEFALEAS',this)"> Cefaleas / Dolor de cabeza</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('AUSENCIAS',this)"> Ausencias</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('TICS',this)"> Tics</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('APNEAS',this)"> Apneas</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('SAHOS',this)"> SAHOS</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('RONCOPATIA',this)"> Roncopatía / Ronquidos</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('BRUE',this)"> BRUE</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('AMIGDALITIS',this)"> Amigdalitis / Amígdalas grandes</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('SINDROME DE DOWN',this)"> Síndrome de Down</label>
+<label class="check"><input type="checkbox" onchange="toggleMotivo('SINDROME DE CHIARI',this)"> Síndrome de Chiari</label>
+</div>
+<div style="display:flex;gap:6px"><input id="otroDiag" type="text" placeholder="Otro diagnóstico..."><button onclick="agregarOtro()" style="padding:12px;background:#FFD700;border:0;border-radius:12px;font-weight:900">+ AGREGAR</button></div>
+<small style="color:#9FB3A8">Si agregás uno nuevo, queda guardado para la próxima.</small>
+</div>
+<div id="paso3" class="card" style="display:none"><h2>3️⃣ Datos + Orden</h2>
+<input id="nombrePac" type="text" placeholder="Nombre y apellido">
+<input id="telPac" type="tel" placeholder="WhatsApp ej: 221...">
+<label style="font-size:13px">📄 Subí foto de la orden - Para constatar el diagnóstico</label>
+<input id="ordenFile" type="file" accept="image/*">
+<button class="btn-verde" onclick="verHorarios()">VER HORARIOS DISPONIBLES ➡️</button>
+</div>
+<div id="paso4" class="card" style="display:none"><h2>4️⃣ Elegí tu horario</h2>
+<p style="font-size:13px;color:#9FB3A8">En <span style="color:#ff6b6b;font-weight:900">rojo</span> está ocupado y no se puede tocar. En verde está libre.</p>
+<h3 id="tituloSemana"></h3>
+<div id="grillaHorarios"></div>
+<button id="btnProxSemana" class="btn-gris" onclick="siguienteSemana()" style="display:none">➡️ VER PRÓXIMA SEMANA</button>
+<button onclick="semanaAnterior()" class="btn-gris" style="background:#111">⬅️ Semana anterior</button>
+<button id="btnConfirmar" class="btn-verde" onclick="confirmarTurno()" style="display:none">✅ CONFIRMAR</button>
+</div>
+</div></body></html>
