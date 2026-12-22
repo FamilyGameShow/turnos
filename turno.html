@@ -4,87 +4,61 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase
 import {getFirestore,collection,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
-let pacientes=[], bloqueos=[], habilitaciones=[], tipo='', subtipoDomingo='', motivos=[], semanaOffset=0, slotElegido=null;
+let pacientes=[], bloqueos=[], habilitaciones=[], tipo='', motivos=[], semanaOffset=0, slotElegido=null;
 let DIAG_RESP=['APNEAS','SAHOS','RONCOPATIA','BRUE','AMIGDALITIS','SINDROME DE DOWN','SINDROME DE CHIARI'];
 onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacientes.push({id:d.id,...d.data()})); if(document.getElementById('paso4').style.display==='block') renderSemana();});
 onSnapshot(collection(db,"bloqueos_senda"),s=>{bloqueos=[];s.forEach(d=>bloqueos.push({id:d.id,...d.data()})); if(document.getElementById('paso4').style.display==='block') renderSemana();});
 onSnapshot(collection(db,"habilitaciones_senda"),s=>{habilitaciones=[];s.forEach(d=>habilitaciones.push({id:d.id,...d.data()})); if(document.getElementById('paso4').style.display==='block') renderSemana();});
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function ocupado(fecha,hora,tipoSlot){ if(bloqueos.find(b=>b.fecha===fecha) && !habilitaciones.find(h=>h.fecha===fecha)) return true; return pacientes.some(p=>p.fecha===fecha && p.hora===hora && p.estado!=='CANCELADO' && (tipoSlot==='EEG' ? (p.tipo_estudio||'').includes('EEG') : true)); }
+function ocupado(fecha,hora){ if(bloqueos.find(b=>b.fecha===fecha) && !habilitaciones.find(h=>h.fecha===fecha)) return true; return pacientes.some(p=>p.fecha===fecha && p.hora===hora && p.estado!=='CANCELADO'); }
 function pasado(d){let h=new Date();h.setHours(0,0,0,0);let x=new Date(d);x.setHours(0,0,0,0);return x<h;}
-window.elegirTipo=(t)=>{
-  tipo=t; subtipoDomingo='';
-  document.querySelectorAll('.btn-tipo').forEach(b=>b.classList.remove('sel')); document.getElementById('btn-'+t).classList.add('sel');
-  document.getElementById('paso2').style.display=t==='EEG'?'none':'block';
-  document.getElementById('pasoDomingo').style.display=t==='DOMINGO'?'block':'none';
-  document.getElementById('paso3').style.display=(t==='EEG'||t==='DOMINGO')?'block':'none';
-  document.getElementById('paso4').style.display='none';
-  if(t==='EEG') document.getElementById('paso3').style.display='block';
-};
-window.elegirDomingo=(sub,el)=>{
-  subtipoDomingo=sub; document.querySelectorAll('.btn-dom').forEach(b=>b.classList.remove('sel')); el.classList.add('sel');
-  document.getElementById('paso2').style.display='block';
-  document.getElementById('paso3').style.display='block';
-};
+window.elegirTipo=(t)=>{tipo=t; document.querySelectorAll('.btn-tipo').forEach(b=>b.classList.remove('sel')); document.getElementById('btn-'+t).classList.add('sel'); document.getElementById('paso2').style.display=t==='EEG'?'none':'block'; document.getElementById('paso3').style.display='block'; document.getElementById('paso4').style.display='none';};
 window.toggleMotivo=(v,el)=>{if(el.checked) motivos.push(v); else motivos=motivos.filter(m=>m!==v); document.getElementById('paso3').style.display=motivos.length?'block':'none';};
-window.verHorarios=()=>{
-  if(tipo==='DOMINGO' && !subtipoDomingo) return alert('Elegí qué querés el domingo: Domicilio o Senda');
-  if(tipo!=='EEG' && !motivos.length) return alert('Tildá un motivo');
-  if(!document.getElementById('ordenFile').files[0]) return alert('Subí la orden');
-  document.getElementById('paso4').style.display='block'; semanaOffset=0; renderSemana();
-};
+window.verHorarios=()=>{ if(tipo!=='EEG' && !motivos.length) return alert('Tildá un motivo'); if(!document.getElementById('ordenFile').files[0]) return alert('Subí la orden'); document.getElementById('paso4').style.display='block'; semanaOffset=0; renderSemana();};
 function diasSemana(){
   let hoy=new Date(); hoy.setHours(12,0,0,0); let lunes=new Date(hoy); let diff=hoy.getDay()===0?6:hoy.getDay()-1; lunes.setDate(hoy.getDate()-diff+semanaOffset*7);
   if(tipo==='EEG'){let j=new Date(lunes); j.setDate(lunes.getDate()+3); return [j];}
-  if(tipo==='DOMINGO' || tipo==='DOMICILIO'){let dom=new Date(lunes); dom.setDate(lunes.getDate()+6); while(pasado(dom)) dom.setDate(dom.getDate()+7); return [dom];}
+  if(tipo==='DOMICILIO'){let dom=new Date(lunes); dom.setDate(lunes.getDate()+6); while(pasado(dom)) dom.setDate(dom.getDate()+7); return [dom];}
   let lista=[0,1,3].map(o=>{let d=new Date(lunes); d.setDate(lunes.getDate()+o); return d;});
   habilitaciones.forEach(h=>{let d=new Date(h.fecha+'T12:00:00'); let fin=new Date(lunes); fin.setDate(lunes.getDate()+7); if(d>=lunes && d<fin && !lista.some(x=>iso(x)===h.fecha)) lista.push(d);});
   lista.sort((a,b)=>a-b); return lista;
 }
 function horariosPara(dia){
-  if(tipo==='EEG'){
-    // JUEVES: 22hs siempre primero, 21hs segundo. Si 22 ya está ocupado, 21 queda como 2do EEG.
-    return ['22hs','21hs'];
-  }
-  if(tipo==='DOMINGO' || tipo==='DOMICILIO') return ['A CONVENIR'];
-  if(motivos.some(m=>DIAG_RESP.includes(m))) return ['23hs']; // RESP 23 a 05hs
+  if(tipo==='EEG') return ['22hs','21hs'];
+  if(tipo==='DOMICILIO') return ['A CONVENIR'];
+  if(motivos.some(m=>DIAG_RESP.includes(m))) return ['23hs'];
   return ['21hs','23hs','01hs','03hs'];
 }
 function renderSemana(){
   let dias=diasSemana(); let html='';
-  document.getElementById('tituloSemana').innerText = (tipo==='DOMINGO') ? 'Domingo - A convenir con SENDA' : `Semana del ${dias[0].getDate()}/${dias[0].getMonth()+1}`;
+  document.getElementById('tituloSemana').innerText = tipo==='DOMICILIO' ? 'Domingo - A convenir (tiene costo extra)' : `Semana del ${dias[0].getDate()}/${dias[0].getMonth()+1}`;
   dias.forEach(d=>{
-    let f=iso(d); let esPas=pasado(d); let esJueves=d.getDay()===4; let esDomingo=d.getDay()===0;
+    let f=iso(d); let esPas=pasado(d); let esJueves=d.getDay()===4;
     let hab=habilitaciones.find(h=>h.fecha===f);
     html+=`<div class="dia"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>${hab?'<span style="color:#00E676;font-size:11px"> ✅ HABILITADO</span>':''}`;
     if(esPas){ html+=`<div class="slot ocupado">YA PASÓ</div>`; }
     else if(bloqueos.find(b=>b.fecha===f) && !hab){ html+=`<div class="slot ocupado">BLOQUEADO</div>`; }
-    else if(esDomingo && (tipo==='DOMINGO' || tipo==='DOMICILIO')){
-      html+=`<button class="slot libre" onclick="elegirSlot('${f}','A CONVENIR')">A CONVENIR - ${subtipoDomingo||'DOMINGO'} ✅<br><small>Lo convenís con SENDA</small></button>`;
+    else if(tipo==='DOMICILIO'){
+      html+=`<button class="slot libre" onclick="elegirSlot('${f}','A CONVENIR')">A CONVENIR - DOMICILIO ✅<br><small>Tiene costo extra - SENDA te confirma hora y costo</small></button>`;
     }
     else {
       let hors=horariosPara(d);
-      // JUEVES: si ya hay 1 EEG, mostrar 21hs como 2do EEG. Si ya hay 2 EEG, no mostrar más.
-      // Si ya hay RESP en 23hs, no mostrar 23hs
       hors.forEach(h=>{
         if(tipo==='EEG'){
-          let eeg22=ocupado(f,'22hs','EEG'); let eeg21=ocupado(f,'21hs','EEG');
+          let eeg22=ocupado(f,'22hs'); let eeg21=ocupado(f,'21hs');
           if(h==='22hs' && eeg22){ html+=`<div class="slot ocupado">22hs EEG - OCUPADO</div>`; return; }
           if(h==='21hs' && !eeg22){ html+=`<div class="slot ocupado">21hs 🔒<br><small>Se habilita cuando se ocupa 22hs - 2do EEG</small></div>`; return; }
           if(h==='21hs' && eeg21){ html+=`<div class="slot ocupado">21hs EEG - OCUPADO (2do EEG)</div>`; return; }
-          let label = h==='22hs' ? '22hs EEG - 1er EEG' : '21hs EEG - 2do EEG';
-          html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${label} ✅</button>`; return;
+          html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${h==='22hs'?'22hs EEG - 1er EEG':'21hs EEG - 2do EEG'} ✅</button>`; return;
         }
-        // RESP: 23hs a 05hs, 21hs queda libre para epilepsia, no lo tocamos
         if(motivos.some(m=>DIAG_RESP.includes(m))){
-          if(ocupado(f,'23hs','PSG')){ html+=`<div class="slot ocupado">23hs RESP - OCUPADO</div>`; return; }
+          if(ocupado(f,'23hs')){ html+=`<div class="slot ocupado">23hs RESP - OCUPADO</div>`; return; }
           html+=`<button class="slot libre" onclick="elegirSlot('${f}','23hs')">23hs - RESP 6hs (23 a 05hs) ✅</button>`; return;
         }
-        if(ocupado(f,h,'PSG')) html+=`<div class="slot ocupado">${h} - OCUPADO</div>`;
+        if(ocupado(f,h)) html+=`<div class="slot ocupado">${h} - OCUPADO</div>`;
         else html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${h} - LIBRE ✅</button>`;
       });
-      // Aviso jueves: puede haber 2 EEG + RESP
-      if(esJueves && tipo!=='EEG') html+=`<p style="font-size:11px;color:#9FB3A8">Jueves puede tener: 2 EEG (22+21) + RESP 23hs, o 2 EEG + 23,01,03 PSG, o 4 PSG</p>`;
+      if(esJueves) html+=`<p style="font-size:11px;color:#9FB3A8">Jueves puede tener: 2 EEG (22+21) + RESP 23hs, o 2 EEG + 23,01,03 PSG, o 4 PSG</p>`;
     }
     html+=`</div>`;
   });
@@ -95,17 +69,16 @@ window.elegirSlot=(f,h)=>{slotElegido={fecha:f,hora:h}; document.querySelectorAl
 window.confirmarTurno=async()=>{
   if(!slotElegido) return; let nom=document.getElementById('nombrePac').value.trim(); let tel=document.getElementById('telPac').value.trim(); if(!nom||!tel) return alert('Nombre y teléfono');
   let esResp=motivos.some(m=>DIAG_RESP.includes(m));
-  let tipoFinal = tipo==='EEG'?'EEG': (tipo==='DOMINGO' ? (subtipoDomingo==='DOM_BASAL'?'PSG_DOMICILIO BASAL':subtipoDomingo==='DOM_RESP'?'PSG_DOMICILIO RESPIRATORIO 6hs':'PSG_SENDA DOMINGO RESPIRATORIO 6hs') : tipo==='DOMICILIO'?'PSG_DOMICILIO': esResp?'PSG_RESPIRATORIO 6hs':'PSG_BASAL 2hs');
-  await addDoc(collection(db,"pacientes_senda"),{nombre_paciente:nom,telefono:tel,tipo_estudio:tipoFinal,diagnostico:motivos.join(', '),fecha:slotElegido.fecha,hora:slotElegido.hora,es_domicilio:(tipo==='DOMINGO' && subtipoDomingo!=='SENDA_RESP_DOM'),subtipo_domingo:subtipoDomingo,estado:'PENDIENTE',fecha_creacion:new Date().toISOString(),nota_domingo: tipo==='DOMINGO' ? 'A CONVENIR - Revisar a mano' : ''});
+  let tipoFinal = tipo==='EEG'?'EEG': tipo==='DOMICILIO'?'PSG_DOMICILIO - A CONVENIR (costo extra)': esResp?'PSG_RESPIRATORIO 6hs':'PSG_BASAL 2hs';
+  await addDoc(collection(db,"pacientes_senda"),{nombre_paciente:nom,telefono:tel,tipo_estudio:tipoFinal,diagnostico:motivos.join(', '),fecha:slotElegido.fecha,hora:slotElegido.hora,es_domicilio:tipo==='DOMICILIO',estado:'PENDIENTE',fecha_creacion:new Date().toISOString()});
   alert('✅ Pedido enviado! Queda en amarillo en la agenda para confirmar. Turno: '+slotElegido.fecha+' '+slotElegido.hora+' - '+tipoFinal);
   location.reload();
 };
 </script>
-<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.wrap{max-width:460px;margin:auto}h1{text-align:center;color:#00E676}.btn-tipo{width:100%;padding:16px;margin:6px 0;border:2px solid #25332C;background:#151F1B;color:#fff;border-radius:14px;font-weight:900}.btn-tipo.sel{background:#00E676;color:#000}.btn-dom{width:100%;padding:12px;margin:5px 0;border:2px solid #25332C;background:#0B0F0D;color:#fff;border-radius:12px;font-weight:800}.btn-dom.sel{background:#FFD700;color:#000}.check{display:flex;gap:10px;background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:12px;margin:6px 0}.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:12px 0}input{width:100%;padding:12px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:12px;margin:6px 0}.dia{background:#0B0F0D;border:2px solid #25332C;border-radius:12px;padding:10px;margin:8px 0}.slot{width:100%;padding:12px;margin:5px 0;border-radius:10px;font-weight:900;border:0}.slot.libre{background:#00E676;color:#000}.slot.libre.elegido{background:#FFD700;outline:3px solid #fff}.slot.ocupado{background:#3F1212;color:#ff6b6b;text-decoration:line-through}.btn-verde{width:100%;padding:14px;background:#00E676;border:0;border-radius:12px;font-weight:900}.btn-gris{width:100%;padding:12px;background:#25332C;color:#fff;border:0;border-radius:12px;margin-top:8px}</style></head><body><div class="wrap">
+<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.wrap{max-width:460px;margin:auto}h1{text-align:center;color:#00E676}.btn-tipo{width:100%;padding:16px;margin:6px 0;border:2px solid #25332C;background:#151F1B;color:#fff;border-radius:14px;font-weight:900}.btn-tipo.sel{background:#00E676;color:#000}.check{display:flex;gap:10px;background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:12px;margin:6px 0}.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:12px 0}input{width:100%;padding:12px;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:12px;margin:6px 0}.dia{background:#0B0F0D;border:2px solid #25332C;border-radius:12px;padding:10px;margin:8px 0}.slot{width:100%;padding:12px;margin:5px 0;border-radius:10px;font-weight:900;border:0}.slot.libre{background:#00E676;color:#000}.slot.libre.elegido{background:#FFD700;outline:3px solid #fff}.slot.ocupado{background:#3F1212;color:#ff6b6b;text-decoration:line-through}.btn-verde{width:100%;padding:14px;background:#00E676;border:0;border-radius:12px;font-weight:900}.btn-gris{width:100%;padding:12px;background:#25332C;color:#fff;border:0;border-radius:12px;margin-top:8px}</style></head><body><div class="wrap">
 <h1>🌙 SENDA - Pedir Turno</h1>
-<div class="card"><h2>1️⃣ ¿Qué estudio?</h2><button id="btn-EEG" class="btn-tipo" onclick="elegirTipo('EEG')">🧠 EEG - 1 hora</button><button id="btn-PSG" class="btn-tipo" onclick="elegirTipo('PSG')">🌙 POLISOMNOGRAFÍA - En SENDA</button><button id="btn-DOMINGO" class="btn-tipo" onclick="elegirTipo('DOMINGO')">🏠 DOMINGO - A convenir</button></div>
-<div id="pasoDomingo" class="card" style="display:none"><h2>Domingo - ¿Qué querés?</h2><p style="font-size:13px;color:#9FB3A8">Elegí y después lo convenís con SENDA. Queda pendiente hasta que lo confirmemos.</p><button class="btn-dom" onclick="elegirDomingo('DOM_BASAL',this)">🏠 DOMICILIO - Basal</button><button class="btn-dom" onclick="elegirDomingo('DOM_RESP',this)">🏠 DOMICILIO - Respiratorio 6hs</button><button class="btn-dom" onclick="elegirDomingo('SENDA_RESP_DOM',this)">🌙 EN SENDA Domingo - Respiratorio 6hs</button></div>
+<div class="card"><h2>1️⃣ ¿Qué estudio?</h2><button id="btn-EEG" class="btn-tipo" onclick="elegirTipo('EEG')">🧠 EEG - 1 hora</button><button id="btn-PSG" class="btn-tipo" onclick="elegirTipo('PSG')">🌙 POLISOMNOGRAFÍA - En SENDA</button><button id="btn-DOMICILIO" class="btn-tipo" onclick="elegirTipo('DOMICILIO')">🏠 A DOMICILIO - A CONVENIR (tiene costo extra)</button></div>
 <div id="paso2" class="card" style="display:none"><h2>2️⃣ Motivo / Diagnóstico</h2><label class="check"><input type="checkbox" onchange="toggleMotivo('EPILEPSIA',this)"> Epilepsia</label><label class="check"><input type="checkbox" onchange="toggleMotivo('CEFALEAS',this)"> Cefaleas</label><label class="check"><input type="checkbox" onchange="toggleMotivo('AUSENCIAS',this)"> Ausencias</label><label class="check"><input type="checkbox" onchange="toggleMotivo('TICS',this)"> Tics</label><label class="check"><input type="checkbox" onchange="toggleMotivo('APNEAS',this)"> Apneas</label><label class="check"><input type="checkbox" onchange="toggleMotivo('SAHOS',this)"> SAHOS</label><label class="check"><input type="checkbox" onchange="toggleMotivo('RONCOPATIA',this)"> Roncopatía</label><label class="check"><input type="checkbox" onchange="toggleMotivo('BRUE',this)"> BRUE</label><label class="check"><input type="checkbox" onchange="toggleMotivo('AMIGDALITIS',this)"> Amigdalitis</label><label class="check"><input type="checkbox" onchange="toggleMotivo('SINDROME DE DOWN',this)"> Síndrome de Down</label><label class="check"><input type="checkbox" onchange="toggleMotivo('SINDROME DE CHIARI',this)"> Síndrome de Chiari</label></div>
 <div id="paso3" class="card" style="display:none"><h2>3️⃣ Datos + Orden</h2><input id="nombrePac" placeholder="Nombre y apellido"><input id="telPac" placeholder="WhatsApp"><input id="ordenFile" type="file" accept="image/*"><button class="btn-verde" onclick="verHorarios()">VER HORARIOS DISPONIBLES ➡️</button></div>
-<div id="paso4" class="card" style="display:none"><h2>4️⃣ Elegí horario</h2><p style="font-size:13px;color:#9FB3A8">Rojo = ocupado, Verde = libre. Días pasados en rojo. RESP es 23hs a 05hs.</p><h3 id="tituloSemana"></h3><div id="grillaHorarios"></div><button class="btn-gris" onclick="siguienteSemana()">➡️ VER PRÓXIMA SEMANA</button><button id="btnConfirmar" class="btn-verde" onclick="confirmarTurno()" style="display:none">✅ CONFIRMAR</button></div>
+<div id="paso4" class="card" style="display:none"><h2>4️⃣ Elegí horario</h2><p style="font-size:13px;color:#9FB3A8">Rojo = ocupado, Verde = libre. RESP es 23hs a 05hs. 21hs queda para epilepsia / basal.</p><h3 id="tituloSemana"></h3><div id="grillaHorarios"></div><button class="btn-gris" onclick="siguienteSemana()">➡️ VER PRÓXIMA SEMANA</button><button id="btnConfirmar" class="btn-verde" onclick="confirmarTurno()" style="display:none">✅ CONFIRMAR</button></div>
 </div></body></html>
