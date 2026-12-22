@@ -19,30 +19,19 @@ function slotsDelDia(fecha){
   }
   if(dow===1||dow===2) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
   if(dow===4){
-    // JUEVES DINAMICO:
-    // - Si hay 1 EEG en 22hs, 21hs se habilita como 2do EEG
-    // - Si hay RESP en 23hs, 01 y 03 ya no van porque RESP ocupa hasta 05hs
     let eeg22=pacientes.find(p=>p.fecha===fISO && p.hora==='22hs' && (p.tipo_estudio||'').includes('EEG') && p.estado!=='CANCELADO');
-    let eeg21=pacientes.find(p=>p.fecha===fISO && p.hora==='21hs' && (p.tipo_estudio||'').includes('EEG') && p.estado!=='CANCELADO');
     let resp=pacientes.find(p=>p.fecha===fISO && p.hora==='23hs' && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO');
-    if(eeg22 || eeg21){
-      if(resp) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG_RESP'}]; // 2 EEG + RESP
-      return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; // 2 EEG + 3 PSG
-    }
-    if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'}]; // 21 PSG + 23 RESP
-    return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; // 4 PSG
+    if(eeg22 && resp) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG_RESP'}];
+    if(eeg22) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
+    if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'}];
+    return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}];
   }
-  if(dow===0){
-    // DOMINGO: puede ser SENDA RESP o DOMICILIO. Se muestra como A CONVENIR, vos lo acomodás a mano.
-    return [{h:'A CONVENIR',tipo:'DOMICILIO'}];
-  }
+  if(dow===0) return [{h:'A CONVENIR',tipo:'DOMICILIO'}];
   return [];
 }
+// BUG ARREGLADO: solo fecha + hora, sin filtrar por tipo. Así epilepsia lunes 28 23hs SÍ aparece.
 function buscarPaciente(fechaISO,hora,tipo){
-  if(tipo==='EEG') return pacientes.find(p=>p.fecha===fechaISO && p.hora===hora && (p.tipo_estudio||'').includes('EEG') && p.estado!=='CANCELADO');
-  if(tipo==='DOMICILIO') return pacientes.find(p=>p.fecha===fechaISO && p.hora===hora && p.estado!=='CANCELADO' && (p.es_domicilio || (p.tipo_estudio||'').includes('DOMICILIO') || (p.tipo_estudio||'').includes('DOMINGO') || p.subtipo_domingo));
-  if(tipo==='PSG_RESP') return pacientes.find(p=>p.fecha===fechaISO && p.hora===hora && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO');
-  return pacientes.find(p=>p.fecha===fechaISO && p.hora===hora && !(p.tipo_estudio||'').includes('EEG') && !(p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO');
+  return pacientes.find(p=>p.fecha===fechaISO && p.hora===hora && p.estado!=='CANCELADO');
 }
 function render(){
   document.getElementById('selectorMes').value=mesActual.getMonth();
@@ -67,14 +56,13 @@ function render(){
         let pac=buscarPaciente(fISO,s.h,s.tipo);
         if(pac){
           let col=pac.estado==='PENDIENTE'?'amarillo':'rojo';
-          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOM - ${pac.subtipo_domingo||'A CONVENIR'}` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
-          html+=`<button class="slot ${col}" onclick="abrirFicha('${pac.id}')">${label}<br><b>${(pac.nombre_paciente||'').split(' ')[0]}</b><br><small>${pac.diagnostico||''}</small><br><small>${pac.tipo_estudio||''}</small><br><small>${pac.estado==='PENDIENTE'?'⚠️ CONFIRMAR':''}</small></button>`;
+          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO - A CONVENIR` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
+          html+=`<button class="slot ${col}" onclick="abrirFicha('${pac.id}')">${label}<br><b>${(pac.nombre_paciente||'').split(' ')[0]}</b><br><small>${pac.diagnostico||''}</small><br><small>${pac.tipo_estudio||''}</small><br><small>${pac.estado==='PENDIENTE'?'⚠️ CONFIRMAR':''}${pac.estado==='CANCELADO'?'❌ CANCELADO':''}${pac.motivo_cancelacion?' - '+pac.motivo_cancelacion:''}${pac.motivo_mover?' - Pide mover: '+pac.motivo_mover:''}</small></button>`;
         } else {
-          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMINGO - A CONVENIR` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
+          let label = s.tipo==='EEG' ? `EEG ${s.h}` : s.tipo==='DOMICILIO' ? `🏠 DOMICILIO - A CONVENIR` : s.tipo==='PSG_RESP' ? `RESP 23-05hs` : `PSG ${s.h}`;
           html+=`<button class="slot verde" onclick="nuevoPaciente('${fISO}','${s.h}','${s.tipo}')">${label}<br><small>LIBRE</small></button>`;
         }
       });
-      // En domingo, botón para agregar otro domingo a mano
       if(d.getDay()===0) html+=`<button class="btn-mini" onclick="nuevoPaciente('${fISO}','A CONVENIR','DOMICILIO')">+ Agregar otro domingo a mano</button>`;
     }
     html+=`</div>`;
@@ -91,12 +79,13 @@ window.abrirFicha=(id)=>{
   document.getElementById('modalBody').innerHTML=`
   <h2>${p.nombre_paciente||p.nombre}</h2>
   <p><b>Tipo:</b> ${p.tipo_estudio||''} ${p.es_domicilio?'🏠':''}</p>
-  <p><b>Subtipo domingo:</b> ${p.subtipo_domingo||'-'}</p>
   <p><b>Motivo:</b> ${p.diagnostico||'—'}</p>
   <p><b>Fecha:</b> ${p.fecha} <b>Hora:</b> ${p.hora}</p>
   <p><b>Tel:</b> ${p.telefono||''}</p>
   <p><b>Obra Social:</b> ${p.obra_social||'—'} ${p.nro_afiliado||''}</p>
   <p><b>Estado:</b> ${p.estado||''}</p>
+  <p><b>Motivo cancelación:</b> ${p.motivo_cancelacion||'-'}</p>
+  <p><b>Pide mover:</b> ${p.motivo_mover||'-'}</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
     <button class="btn-verde" onclick="confirmar('${p.id}')">✅ CONFIRMAR + PDF + FICHA</button>
     <button class="btn-amar" onclick="mover('${p.id}')">🔄 MOVER</button>
@@ -113,11 +102,11 @@ window.abrirFicha=(id)=>{
 window.cerrarModal=()=>document.getElementById('modal').style.display='none';
 window.confirmar=async(id)=>{
   let p=pacientes.find(x=>x.id===id); if(!p) return;
-  await updateDoc(doc(db,"pacientes_senda",id),{estado:"CONFIRMADO"});
+  await updateDoc(doc(db,"pacientes_senda",id),{estado:"CONFIRMADO",motivo_mover:'',motivo_cancelacion:''});
   cerrarModal();
   let linkFicha=`${BASE}/ficha_paciente.html?id=${id}`;
   let linkPDF=`${BASE}/pdf_turno.html?id=${id}`;
-  let texto=`✅ TURNO CONFIRMADO - SENDA\n\nHola ${p.nombre_paciente}, tu turno está confirmado:\n📅 ${p.fecha} - ${p.hora}\n🧪 ${p.tipo_estudio||''}\n📍 SENDA - La Plata\n\n📄 Ver / Descargar tu PDF del turno:\n${linkPDF}\n\n📝 Llená tu ficha con obra social y datos:\n${linkFicha}\n\nGracias!`;
+  let texto=`✅ TURNO CONFIRMADO - SENDA\n\nHola ${p.nombre_paciente}, tu turno está confirmado:\n📅 ${p.fecha} - ${p.hora}\n🧪 ${p.tipo_estudio||''}\n📍 SENDA - La Plata\n\n📄 PDF:\n${linkPDF}\n\n📝 Tu ficha (podés completarla, mover o cancelar desde acá):\n${linkFicha}\n\nSi no podés venir, cancelá desde tu ficha. Gracias!`;
   let tel=(p.telefono||'').replace(/\D/g,'');
   if(tel){
     if(tel.startsWith('54') && tel.length===13){}
@@ -131,16 +120,15 @@ window.confirmar=async(id)=>{
 };
 window.borrar=async(id)=>{if(!confirm('¿Borrar? Libera el horario.'))return; await deleteDoc(doc(db,"pacientes_senda",id)); cerrarModal();};
 window.mover=()=>{document.getElementById('nuevaFecha').focus();};
-window.aplicarMover=async()=>{let f=document.getElementById('nuevaFecha').value;let h=document.getElementById('nuevaHora').value; if(!f||!h) return alert('Poné fecha y hora'); await updateDoc(doc(db,"pacientes_senda",seleccionado.id),{fecha:f,hora:h,estado:'CONFIRMADO'}); cerrarModal();};
+window.aplicarMover=async()=>{let f=document.getElementById('nuevaFecha').value;let h=document.getElementById('nuevaHora').value; if(!f||!h) return alert('Poné fecha y hora'); await updateDoc(doc(db,"pacientes_senda",seleccionado.id),{fecha:f,hora:h,estado:'CONFIRMADO',motivo_mover:''}); cerrarModal();};
 window.cambiar=(id)=>{ window.open(`ficha.html?id=${id}`,'_blank'); };
 window.nuevoPaciente=(fecha,hora,tipo)=>{
   document.getElementById('modal').style.display='flex';
-  document.getElementById('modalBody').innerHTML=`<h3>➕ Agregar manual - ${fecha} ${hora}</h3><p style="color:#9FB3A8;font-size:13px">Para cuando te piden por fuera, WhatsApp, etc. Solo 3 datos. Domingo lo convenís vos a mano.</p><input id="mNombre" placeholder="Nombre y apellido"><input id="mTel" placeholder="Tel / WhatsApp"><input id="mDiag" placeholder="Motivo: Epilepsia, SAHOS..."><select id="mTipo" style="width:100%;padding:10px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><option value="PSG_BASAL 2hs">PSG Basal 2hs</option><option value="PSG_RESPIRATORIO 6hs">RESP 23-05hs</option><option value="EEG">EEG</option><option value="PSG_DOMICILIO BASAL">Domingo Domicilio Basal</option><option value="PSG_DOMICILIO RESPIRATORIO 6hs">Domingo Domicilio Respi</option><option value="PSG_SENDA DOMINGO RESPIRATORIO 6hs">Domingo Senda Respi</option></select><button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarManual('${fecha}','${hora}','${tipo}')">✅ GUARDAR EN AGENDA</button><button class="btn-gris" style="width:100%" onclick="cerrarModal()">Cancelar</button>`;
+  document.getElementById('modalBody').innerHTML=`<h3>➕ Agregar manual - ${fecha} ${hora}</h3><p style="color:#9FB3A8;font-size:13px">Para cuando te piden por fuera, WhatsApp, etc. Domingo lo convenís vos a mano.</p><input id="mNombre" placeholder="Nombre y apellido"><input id="mTel" placeholder="Tel / WhatsApp"><input id="mDiag" placeholder="Motivo: Epilepsia, SAHOS..."><select id="mTipo" style="width:100%;padding:10px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px"><option value="PSG_BASAL 2hs">PSG Basal 2hs</option><option value="PSG_RESPIRATORIO 6hs">RESP 23-05hs</option><option value="EEG">EEG</option><option value="PSG_DOMICILIO - A CONVENIR (costo extra)">Domicilio - A Convenit (costo extra)</option></select><button class="btn-verde" style="width:100%;margin-top:10px" onclick="guardarManual('${fecha}','${hora}','${tipo}')">✅ GUARDAR EN AGENDA</button><button class="btn-gris" style="width:100%" onclick="cerrarModal()">Cancelar</button>`;
 };
 window.guardarManual=async(fecha,hora,tipo)=>{
   let n=document.getElementById('mNombre').value.trim(); let t=document.getElementById('mTel').value.trim(); let d=document.getElementById('mDiag').value.trim(); let tipoSel=document.getElementById('mTipo').value;
   if(!n) return alert('Poné nombre');
-  // Si es RESP, la hora tiene que ser 23hs
   let horaFinal = tipoSel.includes('RESPIRATORIO') && hora!=='A CONVENIR' ? '23hs' : hora;
   await addDoc(collection(db,"pacientes_senda"),{nombre_paciente:n,telefono:t,diagnostico:d,fecha,hora:horaFinal,tipo_estudio:tipoSel,estado:'CONFIRMADO',es_domicilio:tipoSel.includes('DOMICILIO'),fecha_creacion:new Date().toISOString()});
   cerrarModal();
