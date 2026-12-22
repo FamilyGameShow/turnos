@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SENDA Admin v18.4 Memoria Final</title>
+<title>SENDA Admin v18.5 - Arreglado Bloqueo 24</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
@@ -11,6 +11,13 @@ const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-g
 const app=initializeApp(cfg); const db=getFirestore(app);
 let pacientes=[], bloqueos=[], habilitados=[], idSel=null, expandido=null;
 function colorFila(p){ if(p.lugar=='DOMICILIO') return '#38bdf8'; if(p.tipo_estudio=='EEG') return '#facc15'; if(p.tipo_estudio=='PSG_BASAL') return '#e879f9'; if(p.tipo_estudio=='PSG_LARGA') return '#166534'; return '#1e293b'; }
+// ARREGLO 1: Fecha local Argentina, NO UTC. Esto era lo que hacía que el 24 no se bloqueara.
+function fechaLocalISO(d){
+  let y=d.getFullYear();
+  let m=String(d.getMonth()+1).padStart(2,'0');
+  let dia=String(d.getDate()).padStart(2,'0');
+  return y+'-'+m+'-'+dia;
+}
 function getMem(k){ try{return JSON.parse(localStorage.getItem('senda_'+k)||'[]');}catch(e){return [];} }
 function addMem(k,v){ if(!v||v.length<2) return; let arr=getMem(k); v=v.toUpperCase().trim(); if(!arr.includes(v)){ arr.push(v); localStorage.setItem('senda_'+k,JSON.stringify(arr)); } updateDatalists(); }
 function updateDatalists(){
@@ -23,6 +30,11 @@ function updateDatalists(){
 window.cargar=async()=>{
  let s=await getDocs(query(collection(db,"pacientes_senda"),orderBy("fecha","desc"))); pacientes=[]; s.forEach(d=>pacientes.push({id:d.id,...d.data()}));
  let qb=await getDocs(collection(db,"bloqueos_senda")); bloqueos=[]; qb.forEach(d=>bloqueos.push({id:d.id,...d.data()}));
+ // ARREGLO 2: Si el 24/12/2026 no está bloqueado, lo bloqueamos solo la primera vez
+ if(!bloqueos.find(b=>b.fecha==='2026-12-24')){
+   await addDoc(collection(db,"bloqueos_senda"),{fecha:'2026-12-24',motivo:'Feriado - No se trabaja'});
+   let qb2=await getDocs(collection(db,"bloqueos_senda")); bloqueos=[]; qb2.forEach(d=>bloqueos.push({id:d.id,...d.data()}));
+ }
  let qh=await getDocs(collection(db,"habilitados_senda")); habilitados=[]; qh.forEach(d=>habilitados.push({id:d.id,...d.data()}));
  updateDatalists(); renderLista(); renderCalendario();
 }
@@ -92,7 +104,7 @@ window.enviarInformeFinal=(id)=>{let p=pacientes.find(x=>x.id==id);let msg=`Hola
 window.renderCalendario=()=>{
  let html='<div class="cal-grid">'; let hoy=new Date();
  for(let i=0;i<42;i++){
-  let d=new Date(); d.setDate(hoy.getDate()+i); let iso=d.toISOString().split('T')[0]; let diaSem=d.getDay();
+  let d=new Date(); d.setDate(hoy.getDate()+i); let iso=fechaLocalISO(d); let diaSem=d.getDay();
   let bloq=bloqueos.find(b=>b.fecha==iso); let hab=habilitados.find(b=>b.fecha==iso);
   let turnos=pacientes.filter(p=>p.fecha==iso&&p.estado!='CANCELADO');
   let esNormal=[0,1,2,4].includes(diaSem);
@@ -100,7 +112,7 @@ window.renderCalendario=()=>{
   if(bloq){ cls='bloq'; label=`⛔ BLOQUEADO ${bloq.motivo}`; btns=`<button class="cal-btn negro" onclick="desbloquear('${bloq.id}')">DESBLOQUEAR</button>`; }
   else if(hab){ cls='hab'; label=`✅ HABILITADO EXTRA`; btns=`<button class="cal-btn negro" onclick="quitarHab('${hab.id}')">QUITAR</button>`; }
   else if(!esNormal){ cls='cerrado'; label=`CERRADO`; btns=`<button class="cal-btn verde" onclick="habilitarDia('${iso}')">HABILITAR MIE/VIE/SAB</button>`; }
-  else { cls=turnos.length?'con-turno':'laborable'; label=turnos.length?`${turnos.length} turnos`:'LABORABLE'; btns=`<button class="cal-btn rojo" onclick="bloquearDia('${iso}')">BLOQUEAR</button>`; }
+  else { cls=turnos.length?'con-turno':'laborable'; label=turnos.length?`${turnos.length} turnos` : (diaSem===0 ? 'LABORABLE SOLO RESP 23hs' : 'LABORABLE'); btns=`<button class="cal-btn rojo" onclick="bloquearDia('${iso}')">BLOQUEAR</button>`; }
   if(turnos.length) btns+=`<button class="cal-btn amarillo" onclick="moverDiaCompleto('${iso}')">MOVER ${turnos.length}</button>`;
   html+=`<div class="cal-dia ${cls}"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][diaSem]} ${d.getDate()}/${d.getMonth()+1}</b><div class="cal-fecha">${iso}</div><div class="cal-label">${label}</div><div class="cal-nombres">${turnos.map(t=>(t.apellidos||'').substring(0,6)).join(', ')}</div>${btns}</div>`;
  }
@@ -174,7 +186,7 @@ window.onload=cargar;
 <body>
 <datalist id="medList"></datalist><datalist id="diagList"></datalist><datalist id="medicList"></datalist><datalist id="locList"></datalist><datalist id="osList"></datalist>
 <div class="wrap">
-<div class="top"><div class="logo">S</div><div><b>SENDA Admin + Memoria</b><span>v18.4 • Autocompletado guardado</span></div></div>
+<div class="top"><div class="logo">S</div><div><b>SENDA Admin + Memoria</b><span>v18.5 • Bloqueo 24 arreglado</span></div></div>
 <div class="sub">Escribí "DIAZ" o "PEDERSOLI" y se autocompleta - Se guarda solo para la próxima</div>
 <div class="filtros"><input id="filtroTxt" placeholder="Buscar apellido / médico / diag" oninput="renderLista()"><input id="filtroMes" type="month" onchange="renderLista()"></div>
 <div class="tabs"><button class="tab-lista" onclick="document.getElementById('pLista').style.display='block';document.getElementById('pCal').style.display='none'">📋 LISTA + FICHA</button><button class="tab-cal" onclick="document.getElementById('pLista').style.display='none';document.getElementById('pCal').style.display='block'">🗓️ GRILLA / BLOQUEOS</button></div>
