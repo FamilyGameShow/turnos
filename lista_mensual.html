@@ -10,23 +10,39 @@ window.render=function(){
   let estado=document.getElementById('filtroEstado').value;
   let rol=document.getElementById('filtroRol').value;
   let cont=document.getElementById('lista');cont.innerHTML="";
-  let filtrados=todos.filter(p=>{if(mes&&p.fecha&&!p.fecha.startsWith(mes))return false;if(estado&&p.estado!==estado)return false;if(rol==='TECNICO'&&p.estado==='FINALIZADO')return false;if(rol==='INFORMANTE'&&(p.estado!=='A_INFORMAR'&&p.estado!=='INFORMADO'))return false;return true;});
+  let filtrados=todos.filter(p=>{
+    if(mes&&p.fecha&&!p.fecha.startsWith(mes))return false;
+    if(estado&&p.estado!==estado)return false;
+    if(rol==='TECNICO'&&p.estado==='FINALIZADO')return false;
+    if(rol==='TECNICO'&&p.estado==='CANCELADO')return false;
+    if(rol==='INFORMANTE'&&(p.estado!=='A_INFORMAR'&&p.estado!=='INFORMADO'))return false;
+    return true;
+  });
   let total=0;filtrados.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   if(!filtrados.length){ cont.innerHTML=`<div class="vacio">No hay pacientes con ese filtro.<br><span>Probá cambiar el mes o el estado.</span></div>`; }
   filtrados.forEach(p=>{
-    let color = p.estado==='NUEVO' ? '#FFD700' : p.estado==='A_INFORMAR' ? '#38BDF8' : p.estado==='FINALIZADO' ? '#00E676' : p.estado==='FALTA_PAPELES' ? '#FF6B6B' : '#9FB3A8';
-    let bg = p.estado==='NUEVO' ? 'background:#2A2200;color:#FFD700;border:1px solid #FFD700' : p.estado==='A_INFORMAR' ? 'background:#0A1E2E;color:#38BDF8;border:1px solid #38BDF8' : p.estado==='FINALIZADO' ? 'background:#0A2E1F;color:#00E676;border:1px solid #00E676' : 'background:#1F2E28;color:#fff;border:1px solid #25332C';
+    let color = p.estado==='PENDIENTE' ? '#FFD700' : p.estado==='CONFIRMADO' ? '#00E676' : p.estado==='CANCELADO' ? '#FF6B6B' : p.estado==='NUEVO' ? '#FFD700' : p.estado==='A_INFORMAR' ? '#38BDF8' : p.estado==='FINALIZADO' ? '#00E676' : p.estado==='FALTA_PAPELES' ? '#FF6B6B' : '#9FB3A8';
+    let bg = p.estado==='PENDIENTE' ? 'background:#2A2200;color:#FFD700;border:1px solid #FFD700' : p.estado==='CONFIRMADO' ? 'background:#0A2E1F;color:#00E676;border:1px solid #00E676' : p.estado==='CANCELADO' ? 'background:#3A1111;color:#FF6B6B;border:1px solid #FF6B6B' : p.estado==='A_INFORMAR' ? 'background:#0A1E2E;color:#38BDF8;border:1px solid #38BDF8' : p.estado==='FINALIZADO' ? 'background:#0A2E1F;color:#00E676;border:1px solid #00E676' : 'background:#1F2E28;color:#fff;border:1px solid #25332C';
+    let nombre = p.nombre_paciente || ((p.apellidos||'')+' '+(p.nombres||'')).trim() || 'Sin nombre';
     let div=document.createElement('div'); div.className='card';
+    // Plata solo ADMIN, TECNICO e INFORMANTE no ven plata
+    let plataHtml = rol==='ADMIN' ? `<div class="meta plata">💰 Total: $${Number(p.plata_total||0).toLocaleString()} ${p.plata_saldo?` • Saldo: $${p.plata_saldo}`:''}</div>` : '';
+    let extra = '';
+    if(p.estado==='CANCELADO' && p.motivo_cancelacion) extra+=`<div class="meta" style="color:#FF6B6B">❌ Canceló: ${p.motivo_cancelacion}</div>`;
+    if(p.motivo_mover) extra+=`<div class="meta" style="color:#FFD700">🔄 Pide mover: ${p.motivo_mover} - Nueva: ${p.fecha} ${p.hora}</div>`;
+    if(p.subtipo_domingo) extra+=`<div class="meta">🏠 ${p.subtipo_domingo}</div>`;
     div.innerHTML=`<div class="card-top"><a href="ficha.html?id=${p.id}" class="nro">N° ${p.nro_estudio||p.id}</a><span class="badge" style="${bg}">${p.estado||'NUEVO'}</span></div>
-    <b class="nombre">${(p.apellidos||'')+' '+(p.nombres||'')}</b>
+    <b class="nombre">${nombre}</b>
     <div class="meta">📅 ${p.fecha||'-'} &nbsp; 🕐 ${p.hora||''} &nbsp; 🌙 ${p.noche||''}</div>
-    <div class="meta">📋 ${p.tipo_estudio||''} &nbsp; • &nbsp; 📍 ${p.lugar||'SENDA'}</div>
-    <div class="meta plata">💰 Total: $${Number(p.plata_total||0).toLocaleString()}</div>
+    <div class="meta">📋 ${p.tipo_estudio||''} &nbsp; • &nbsp; 📍 ${p.lugar||(p.es_domicilio?'DOMICILIO':'SENDA')} &nbsp; • &nbsp; 🩺 ${p.diagnostico||''}</div>
+    <div class="meta">🏥 ${p.obra_social||''} ${p.nro_afiliado||''} &nbsp; • &nbsp; 📞 ${p.telefono||''}</div>
+    ${plataHtml}
+    ${extra}
     <a href="ficha.html?id=${p.id}" class="btn-ver">Ver ficha →</a>`;
     cont.appendChild(div);
     total+=Number(p.plata_total||0);
   });
-  document.getElementById('totales').innerHTML=`<div class="tot-card"><span>Total mes</span><b>$${total.toLocaleString()}</b></div><div class="tot-card"><span>Pacientes</span><b>${filtrados.length}</b></div><div class="tot-card"><span>Turnos</span><b>Lun / Mar / Jue noche</b></div>`;
+  document.getElementById('totales').innerHTML=`<div class="tot-card"><span>Total mes ${rol==='ADMIN'?'':'- Solo ADMIN ve plata'}</span><b>${rol==='ADMIN'?'$'+total.toLocaleString():'***'}</b></div><div class="tot-card"><span>Pacientes</span><b>${filtrados.length}</b></div><div class="tot-card"><span>Turnos</span><b>Lun / Mar / Jue noche</b></div>`;
 }
 </script>
 <style>
@@ -61,7 +77,7 @@ input:focus,select:focus{border-color:#00E676}
 <div class="top"><div class="logo">📊</div><div><b>Lista Mensual - SENDA</b><span>Solo Lun / Mar / Jue Noche + Plata</span></div></div>
 <div class="filtros">
 <label>MES</label><input type="month" id="filtroMes" onchange="render()">
-<label>ESTADO</label><select id="filtroEstado" onchange="render()"><option value="">Todos los estados</option><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option></select>
+<label>ESTADO</label><select id="filtroEstado" onchange="render()"><option value="">Todos los estados</option><option>PENDIENTE</option><option>CONFIRMADO</option><option>CANCELADO</option><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option></select>
 <label>¿QUIÉN LO MIRA?</label><select id="filtroRol" onchange="render()"><option value="ADMIN">ADMIN - ve todo y plata</option><option value="TECNICO">TECNICO - solo activos</option><option value="INFORMANTE">INFORMANTE - solo A_INFORMAR</option></select>
 <button class="btn-filtrar" onclick="render()">Filtrar →</button>
 </div>
