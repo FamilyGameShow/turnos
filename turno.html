@@ -17,23 +17,16 @@ window.toggleMotivo=(v,el)=>{if(el.checked) motivos.push(v); else motivos=motivo
 window.verHorarios=()=>{ if(tipo!=='EEG' && !motivos.length) return alert('Tildá un motivo'); if(!document.getElementById('ordenFile').files[0]) return alert('Subí la orden'); document.getElementById('paso4').style.display='block'; semanaOffset=0; renderSemana();};
 function diasSemana(){
   let hoy=new Date(); hoy.setHours(12,0,0,0); let lunes=new Date(hoy); let diff=hoy.getDay()===0?6:hoy.getDay()-1; lunes.setDate(hoy.getDate()-diff+semanaOffset*7);
-  let esResp=motivos.some(m=>DIAG_RESP.includes(m));
   if(tipo==='EEG'){let j=new Date(lunes); j.setDate(lunes.getDate()+3); return [j];}
   if(tipo==='DOMICILIO'){let dom=new Date(lunes); dom.setDate(lunes.getDate()+6); while(pasado(dom) || ocupado(iso(dom),'A CONVENIR','DOMICILIO')) dom.setDate(dom.getDate()+7); return [dom];}
   let lista=[0,1,3].map(o=>{let d=new Date(lunes); d.setDate(lunes.getDate()+o); return d;});
-  // Agregar días habilitados de esa semana (ej: miércoles 24 feriado)
-  habilitaciones.forEach(h=>{
-    let d=new Date(h.fecha+'T12:00:00');
-    let fin=new Date(lunes); fin.setDate(lunes.getDate()+7);
-    if(d>=lunes && d<fin && !lista.some(x=>iso(x)===h.fecha)) lista.push(d);
-  });
-  lista.sort((a,b)=>a-b);
-  return lista;
+  habilitaciones.forEach(h=>{let d=new Date(h.fecha+'T12:00:00'); let fin=new Date(lunes); fin.setDate(lunes.getDate()+7); if(d>=lunes && d<fin && !lista.some(x=>iso(x)===h.fecha)) lista.push(d);});
+  lista.sort((a,b)=>a-b); return lista;
 }
 function horariosPara(dia){
   if(tipo==='EEG') return ['22hs','21hs'];
   if(tipo==='DOMICILIO') return ['A CONVENIR'];
-  if(motivos.some(m=>DIAG_RESP.includes(m))) return ['21hs'];
+  if(motivos.some(m=>DIAG_RESP.includes(m))) return ['23hs'];
   let hab=habilitaciones.find(h=>h.fecha===iso(dia));
   if(hab && hab.tipo==='EEG') return ['22hs','21hs','23hs','01hs','03hs'];
   return ['21hs','23hs','01hs','03hs'];
@@ -49,17 +42,15 @@ function renderSemana(){
     else if(bloqueos.find(b=>b.fecha===f)){ html+=`<div class="slot ocupado">BLOQUEADO</div>`; }
     else {
       let hors=horariosPara(d);
-      if(esJueves && tipo!=='EEG'){
-        let hayEEG=pacientes.some(p=>p.fecha===f && (p.tipo_estudio||'').includes('EEG'));
-        if(hayEEG && !hors.includes('22hs')) hors=['22hs',...hors];
-      }
-      if(motivos.some(m=>DIAG_RESP.includes(m)) && pacientes.some(p=>p.fecha===f && p.estado!=='CANCELADO')){
-        html+=`<div class="slot ocupado">OCUPADO - RESP necesita noche libre</div>`;
+      if(esJueves && tipo!=='EEG'){ let hayEEG=pacientes.some(p=>p.fecha===f && (p.tipo_estudio||'').includes('EEG')); if(hayEEG && !hors.includes('22hs')) hors=['22hs',...hors]; }
+      // RESP: solo bloquea si 23hs ya está ocupado, 21hs queda libre para epilepsia
+      if(motivos.some(m=>DIAG_RESP.includes(m)) && pacientes.some(p=>p.fecha===f && p.hora==='23hs' && p.estado!=='CANCELADO')){
+        html+=`<div class="slot ocupado">OCUPADO - Ya hay RESP 23hs</div>`;
       } else {
         hors.forEach(h=>{
           if(tipo==='EEG' && h==='21hs' && !ocupado(f,'22hs','EEG')){ html+=`<div class="slot ocupado">21hs 🔒<br><small>Se habilita cuando se ocupa 22hs</small></div>`; return; }
           if(ocupado(f,h,tipo==='EEG'?'EEG':tipo)) html+=`<div class="slot ocupado">${h} - OCUPADO</div>`;
-          else html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${h==='21hs'&&motivos.some(m=>DIAG_RESP.includes(m))?'21hs - RESP 6hs (21 a 03hs)':h+' - LIBRE ✅'}</button>`;
+          else html+=`<button class="slot libre" onclick="elegirSlot('${f}','${h}')">${h==='23hs'&&motivos.some(m=>DIAG_RESP.includes(m))?'23hs - RESP 6hs (23 a 05hs)':h+' - LIBRE ✅'}</button>`;
         });
       }
     }
