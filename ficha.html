@@ -6,9 +6,13 @@ const firebaseConfig={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomai
 const app=initializeApp(firebaseConfig);const db=getFirestore(app);
 let nro=new URLSearchParams(window.location.search).get('id');
 let CONFIG={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000,fee_eeg:10000,fee_basal:20000,fee_respi:40000,informa:20000};
+let OBRAS=[{nombre:'IOMA',cubreBase:'DIFERENCIAL',cubreDom:'NO'},{nombre:'OSPE',cubreBase:'TODO',cubreDom:'NO'},{nombre:'OSPRERA',cubreBase:'NADA',cubreDom:'NO'},{nombre:'OSDE',cubreBase:'TODO',cubreDom:'SI'},{nombre:'PARTICULAR',cubreBase:'NADA',cubreDom:'NO'}];
+function buscarOS(n){ let os=(n||'').toUpperCase(); return OBRAS.find(o=>os.includes(o.nombre)); }
 async function cargarConfigPlata(){
   let snap=await getDoc(doc(db,"config_senda","precios"));
   if(snap.exists()) CONFIG={...CONFIG, ...snap.data()};
+  let snapOS=await getDoc(doc(db,"config_senda","obras_sociales"));
+  if(snapOS.exists() && snapOS.data().lista) OBRAS=snapOS.data().lista;
   if(!document.getElementById('plata_informa').value) document.getElementById('plata_informa').value=CONFIG.informa;
   calcularPlata();
 }
@@ -45,40 +49,53 @@ window.calcularPlata=()=>{
   let esResp=tipo.includes('APNEAS')||tipo.includes('RESP')||tipo.includes('6HS')||tipo.includes('POLI');
   let esExtraSeba=document.getElementById('chk_extra_seba')?.checked;
   let esQuedateMariel=document.getElementById('chk_quedate_mariel')?.checked;
-  if(esEEG && lugar==='DOMICILIO'){ alert('⚠️ EEG NO se hace a domicilio. Solo SENDA.'); document.getElementById('lugar').value='SENDA'; lugar='SENDA'; }
-  if(esEEG && esIOMA){ alert('⚠️ EEG NO es por obra social. Solo particular.'); document.getElementById('obra_social').value='PARTICULAR'; os='PARTICULAR'; esIOMA=false; }
-  let base=0, extraDom=0, tecnicoFee=0;
-  if(esEEG){ base=CONFIG.eeg; extraDom=0; tecnicoFee=(lugar==='DOMICILIO'?0:CONFIG.fee_eeg); }
-  else if(esResp){ base=esIOMA?CONFIG.ioma:CONFIG.respi; extraDom=(lugar==='DOMICILIO'?CONFIG.dom_respi:0); tecnicoFee=(lugar==='DOMICILIO'?0:CONFIG.fee_respi); }
-  else { base=esIOMA?CONFIG.ioma:CONFIG.basal; extraDom=(lugar==='DOMICILIO'?CONFIG.dom_basal:0); tecnicoFee=(lugar==='DOMICILIO'?0:CONFIG.fee_basal); }
-  let esOtraOS = !esIOMA && !os.includes('PARTICULAR') && os!=='' && os!=='SIN';
-  if(esOtraOS){ if(esResp) base=CONFIG.respi; else if(!esEEG) base=CONFIG.basal; }
-  let total=base+extraDom;
-  document.getElementById('plata_total').value=total;
-  document.getElementById('plata_base').value=base;
-  document.getElementById('plata_diferencial').value=esIOMA?CONFIG.ioma:0;
+  if(esEEG && lugar==='DOMICILIO'){ alert('⚠️ EEG NO se hace a domicilio.'); document.getElementById('lugar').value='SENDA'; lugar='SENDA'; }
+  if(esEEG && os && !os.includes('PARTICULAR') && os!==''){ alert('⚠️ EEG SOLO PARTICULAR, no por obra social.'); document.getElementById('obra_social').value='PARTICULAR'; os='PARTICULAR'; esIOMA=false; }
+  let esParticular=os.includes('PARTICULAR')||os===''||os.includes('SIN');
+  let extraDom=(lugar==='DOMICILIO')?(esResp?CONFIG.dom_respi:CONFIG.dom_basal):0;
+  // FEE = lo que cobras vos por hacer el estudio. En domicilio NO hay fee, cobras domicilio.
+  let tecnicoFee=(lugar==='DOMICILIO')?0:(esEEG?CONFIG.fee_eeg:esResp?CONFIG.fee_respi:CONFIG.fee_basal);
+  let informaFee=Number(document.getElementById('plata_informa').value||CONFIG.informa);
+  let marielFee=(tecnico==='MARIEL')?tecnicoFee:0;
+  let basePaciente=0, baseDiazTxt='', diazQueda=null, sebaQueda=0, cuenta='';
+  if(esParticular){
+    basePaciente=esEEG?CONFIG.eeg:esResp?CONFIG.respi:CONFIG.basal;
+    if(esQuedateMariel){ diazQueda=0; sebaQueda=extraDom; document.getElementById('plata_mariel').value=basePaciente+extraDom; cuenta=`⭐ QUEDATE MARIEL: Mariel $${(basePaciente+extraDom).toLocaleString()} adelanto. Díaz 0.`; baseDiazTxt='0 - Desviado'; }
+    else if(esExtraSeba){ diazQueda=0; sebaQueda=basePaciente+extraDom-marielFee-informaFee; document.getElementById('plata_mariel').value=marielFee; cuenta=`⭐ EXTRA SEBA: Base $${basePaciente.toLocaleString()} desviada a Seba. Díaz 0.`; baseDiazTxt='0 - Desviado'; }
+    else {
+      document.getElementById('plata_mariel').value=marielFee;
+      diazQueda=basePaciente-tecnicoFee-informaFee;
+      sebaQueda=(lugar==='DOMICILIO'?extraDom:tecnicoFee);
+      cuenta=lugar==='DOMICILIO'?`Particular domicilio: Tenés $${basePaciente.toLocaleString()} de Díaz en mano, van a CUENTA EN DESCUENTO. Vos domicilio $${extraDom.toLocaleString()}. Díaz queda $${diazQueda.toLocaleString()}`:`Particular SENDA: Tenés $${basePaciente.toLocaleString()} de Díaz. Le descontás fee $${tecnicoFee.toLocaleString()} + informa $${informaFee.toLocaleString()}. Le das $${diazQueda.toLocaleString()}. Vos fee $${sebaQueda.toLocaleString()}`;
+      baseDiazTxt='$'+basePaciente.toLocaleString();
+    }
+  } else {
+    document.getElementById('plata_mariel').value=marielFee;
+    let regla=buscarOS(os);
+    let pagaPaciente=null;
+    if(esIOMA) pagaPaciente=CONFIG.ioma+extraDom;
+    else if(regla && regla.cubreBase==='TODO' && regla.cubreDom==='SI') pagaPaciente=0;
+    else if(regla && regla.cubreBase==='TODO') pagaPaciente=extraDom;
+    else if(regla && regla.cubreBase==='NADA') { pagaPaciente=null; }
+    else pagaPaciente=null;
+    if(pagaPaciente===null){ cuenta='A CONFIRMAR SEGÚN OS - Llená ficha y te mandamos costos. Base Díaz: XXX'; basePaciente=0; baseDiazTxt='XXX - Lo paga la OS, no se sabe'; sebaQueda=extraDom; }
+    else {
+      basePaciente=pagaPaciente; baseDiazTxt='XXX - Lo paga la OS, no se sabe';
+      if(lugar==='DOMICILIO'){ sebaQueda=extraDom; diazQueda=null; cuenta=esIOMA?`IOMA domicilio: Paciente $${pagaPaciente.toLocaleString()} (15k + domicilio). Vos domicilio $${extraDom.toLocaleString()}. Díaz gana XXX (lo paga IOMA, no se pone).`:`OS domicilio: Paciente $${pagaPaciente.toLocaleString()}. Vos domicilio $${extraDom.toLocaleString()}. Díaz gana XXX.`; }
+      else { sebaQueda=tecnicoFee; diazQueda=null; cuenta=esIOMA?`IOMA SENDA: Tenés $${CONFIG.ioma.toLocaleString()} de Díaz (adelanto). Vos fee $${tecnicoFee.toLocaleString()}. Díaz te debe $${(tecnicoFee-CONFIG.ioma).toLocaleString()}. Lo que IOMA le pague a Díaz es XXX, no se pone.`:`OS SENDA: Paciente $${pagaPaciente.toLocaleString()}. Vos fee $${tecnicoFee.toLocaleString()} te lo paga Díaz. Lo que la OS le pague a Díaz es XXX.`; }
+    }
+  }
+  document.getElementById('plata_total').value=basePaciente;
+  document.getElementById('plata_base').value=basePaciente;
+  document.getElementById('plata_base_diaz').value=baseDiazTxt;
   document.getElementById('plata_extra_domicilio').value=extraDom;
+  document.getElementById('plata_diferencial').value=esIOMA?CONFIG.ioma:0;
   document.getElementById('plata_tecnico_fee').value=tecnicoFee;
   document.getElementById('tecnico_nombre').value=tecnico;
-  let informaFee=Number(document.getElementById('plata_informa').value||CONFIG.informa);
-  let marielFee = (tecnico==='MARIEL') ? tecnicoFee : 0;
-  let diazQueda, sebaQueda, cuenta='';
-  if(esQuedateMariel){ diazQueda=0; sebaQueda=extraDom; document.getElementById('plata_mariel').value=total; cuenta=`⭐ QUEDATE MARIEL: Mariel se queda $${total} como adelanto. Díaz 0.`; }
-  else if(esExtraSeba){ diazQueda=0; sebaQueda=total - marielFee - informaFee; document.getElementById('plata_mariel').value=marielFee; cuenta=`⭐ EXTRA SEBA: Base $${base} desviada a Seba. Díaz 0. Vos $${sebaQueda}`; }
-  else {
-    document.getElementById('plata_mariel').value=marielFee;
-    diazQueda = base - tecnicoFee - informaFee;
-    if(lugar==='DOMICILIO'){ sebaQueda = extraDom; cuenta=`🏠 DOMICILIO: Tenés $${base} de Díaz en mano, van a CUENTA EN DESCUENTO. Vos domicilio $${extraDom}. Díaz $${diazQueda}`; }
-    else if(esIOMA){ sebaQueda = tecnicoFee; cuenta=`IOMA: Tenés $${CONFIG.ioma} de Díaz, vos cobrás $${tecnicoFee}. Díaz te debe $${tecnicoFee-CONFIG.ioma}`; }
-    else if(esOtraOS){ sebaQueda = tecnicoFee; cuenta=`OTRA OS: Fee entero $${tecnicoFee}, sin descontar ${CONFIG.ioma}. Díaz $${diazQueda}`; }
-    else { sebaQueda = tecnicoFee; cuenta=`Particular: Tenés $${base} de Díaz. Le descontás fee $${tecnicoFee} + informa $${informaFee}. Le das a Díaz $${diazQueda}. Vos fee $${sebaQueda}`; }
-  }
-  document.getElementById('plata_diaz').value=diazQueda;
+  document.getElementById('plata_diaz').value=diazQueda!==null?diazQueda:'XXX';
   document.getElementById('plata_seba').value=sebaQueda;
   document.getElementById('plata_cuenta_diaz_seba').value=cuenta;
-  let efectivo=Number(document.getElementById('plata_efectivo').value||0);
-  document.getElementById('plata_saldo').value=total - efectivo - marielFee - (esQuedateMariel?total:0) - (esExtraSeba?0:diazQueda) - informaFee;
-  document.getElementById('nota_plata').value=`Total ${total} = Base Díaz ${base} + Dom Seba ${extraDom} | Fee ${tecnicoFee} ${tecnico} | Informa ${informaFee} | Díaz ${diazQueda} | Seba ${sebaQueda}`;
+  document.getElementById('nota_plata').value=cuenta;
   let av=document.getElementById('avisoPlata'); if(av) av.innerText=cuenta;
 };
 window.addEventListener('DOMContentLoaded',()=>{
@@ -157,7 +174,7 @@ input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
 <label>MONTAJE</label><input id="montaje" value="PROTOCOLO 3">
 <div class="fila"><div><label>PORCIONES</label><input id="porciones" placeholder="22hs"></div><div><label>NOCHE</label><input id="noche" placeholder="LUNES NOCHE"></div></div>
 </div>
-<div class="card"><h3>✅ ¿QUÉ SE HIZO? - TILDÁ LO QUE VA</h3>
+<div class="card"><h3>✅ ¿QUÉ SE HIZO?</h3>
 <label class="check" onclick="toggleCheck(this)">URGENTE <input id="chk_urgente" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
 <label class="check" onclick="toggleCheck(this)">EKG <input id="chk_ekg" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
 <label class="check" onclick="toggleCheck(this)">F.A. <input id="chk_fa" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
@@ -186,20 +203,21 @@ input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
 </div>
 <div id="tab_plata" class="tab">
 <div class="seccion-roja">🔒 SOLO VISIBLE ADMIN - sbproducciones@gmail.com</div>
-<div class="aviso" id="avisoPlata">Se calcula solo con los precios de la agenda. Informa $20.000 por defecto, lo podés corregir.</div>
+<div class="aviso" id="avisoPlata">FEE = lo que cobrás vos por hacerlo. EEG 10k, Basal 20k, Respi 40k. En domicilio no hay fee, cobrás domicilio. Lo que la OS le paga a Díaz es XXX, no se pone.</div>
 <div class="card"><h3>💰 PLATA - Se calcula solo</h3>
-<label>TOTAL COBRADO</label><input id="plata_total" type="number" readonly>
-<div class="fila"><div><label>BASE - Es de DÍAZ</label><input id="plata_base" type="number" readonly></div><div><label>EXTRA DOMICILIO - Es de SEBA</label><input id="plata_extra_domicilio" type="number" readonly></div></div>
+<label>TOTAL QUE PAGA EL PACIENTE</label><input id="plata_total" type="number" readonly>
+<label>BASE DÍAZ - Gana Díaz (XXX si es OS, no sabemos cuánto le paga la OS)</label><input id="plata_base_diaz" readonly>
+<div class="fila"><div><label>BASE - Lo que paga el paciente</label><input id="plata_base" type="number" readonly></div><div><label>EXTRA DOMICILIO - Es de SEBA</label><input id="plata_extra_domicilio" type="number" readonly></div></div>
 <label>DIFERENCIAL IOMA - Es de Díaz, vos lo tenés como adelanto</label><input id="plata_diferencial" type="number" readonly>
 <label>EFECTIVO / ADELANTO QUE COBRASTE VOS</label><input id="plata_efectivo" type="number" placeholder="0">
 <label>TIPO DE COBRO</label><select id="tipo_cobro"><option>EFECTIVO ADELANTO</option><option>TRANSFERENCIA</option><option>OS</option><option>DOMICILIO MIO</option></select>
-<label>FEE TÉCNICO</label><input id="plata_tecnico_fee" type="number" readonly>
+<label>FEE TÉCNICO - Lo que cobrás vos por hacerlo (en domicilio es 0)</label><input id="plata_tecnico_fee" type="number" readonly>
 <label class="check" onclick="toggleCheck(this)"><input id="chk_extra_seba" type="checkbox" onchange="calcularPlata();toggleCheck(this.closest('.check'))"> ⭐ ESTE PARTICULAR ME LO QUEDO YO - Extra para Seba</label>
 <label class="check" onclick="toggleCheck(this)"><input id="chk_quedate_mariel" type="checkbox" onchange="calcularPlata();toggleCheck(this.closest('.check'))"> ⭐ QUEDATE MARIEL - Adelanto de Mariel</label>
 </div>
 <div class="card"><h3>👥 REPARTO</h3>
 <div class="fila"><div><label>TÉCNICO</label><input id="tecnico_nombre" readonly></div><div><label>INFORMA - Fito / Sabrina - $20.000 por defecto</label><input id="plata_informa" type="number" value="20000"></div></div>
-<div class="fila"><div><label>MARIEL</label><input id="plata_mariel" type="number" readonly></div><div><label>DÍAZ - Dueño</label><input id="plata_diaz" type="number" readonly></div></div>
+<div class="fila"><div><label>MARIEL</label><input id="plata_mariel" type="number" readonly></div><div><label>DÍAZ - Dueño (XXX si es OS)</label><input id="plata_diaz" readonly></div></div>
 <div class="fila"><div><label>SEBA - Lo que te queda</label><input id="plata_seba" type="number" readonly></div><div><label>SALDO</label><input id="plata_saldo" readonly></div></div>
 <label>CUENTA DÍAZ - SEBA</label><input id="plata_cuenta_diaz_seba" readonly>
 <label>NOTA</label><input id="nota_plata">
