@@ -23,7 +23,7 @@ function render(){
   document.getElementById('lista').innerHTML=lista.map(p=>`
   <div class="card" style="border-left:6px solid ${p.quien_informa==='SABRINA'?'#E879F9':p.quien_informa==='FITO Y SABRINA'?'#FFD700':'#38BDF8'}">
     <div style="display:flex;justify-content:space-between;gap:6px"><b>${p.nombre_paciente||''}</b><span class="est">${p.estado||''}</span></div>
-    <div style="display:flex;gap:6px;margin:6px 0"><span style="padding:4px 10px;border-radius:20px;font-weight:900;font-size:12px;${colorQuien(p.quien_informa||'FITO')}">👨‍⚕️ ${p.quien_informa||'FITO'}</span>${p.falta_papel?`<span style="padding:4px 10px;border-radius:20px;background:#FF8A00;color:#000;font-size:12px;font-weight:900">⚠️ FALTA: ${p.falta_papel}</span>`:''}</div>
+    <div style="display:flex;gap:6px;margin:6px 0"><span style="padding:4px 10px;border-radius:20px;font-weight:900;font-size:12px;${colorQuien(p.quien_informa||'FITO')}">👨‍⚕️ ${p.quien_informa||'FITO'}</span><span style="padding:4px 10px;border-radius:20px;background:#0A2E1F;color:#00E676;font-size:12px;font-weight:900">🧑‍🔧 ${p.tecnico||'SEBA'}</span>${p.falta_papel?`<span style="padding:4px 10px;border-radius:20px;background:#FF8A00;color:#000;font-size:12px;font-weight:900">⚠️ FALTA: ${p.falta_papel}</span>`:''}</div>
     <div class="ati">🔢 ATI: ${p.numero_ati||p.numero_estudio||'⚠️ SIN NÚMERO'}</div>
     <small>📅 ${p.fecha||''} - ${p.hora||''} | 🧪 ${p.tipo_estudio||''}</small><br><small>🩺 ${p.diagnostico||''} | 🏥 ${p.obra_social||''}</small><br><small>🎂 ${p.edad||''} | 💊 ${p.medicacion||''}</small>
     <button class="btn" onclick="abrirFicha('${p.id}')">📝 VER FICHA + SUBIR INFORME</button>
