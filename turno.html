@@ -16,12 +16,12 @@ function calcularDebePagar(p){
   let esResp=(p.tipo_estudio||'').includes('RESPIRATORIO')||(p.tipo_estudio||'').includes('APNEAS')||(p.tipo_estudio||'').includes('6HS');
   let esDom=p.es_domicilio||(p.tipo_estudio||'').includes('DOMICILIO');
   if(esEEG && os && !os.includes('PARTICULAR') && os!=='') return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'EEG SOLO PARTICULAR'};
-  if(!os) return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'A CONFIRMAR - Llená la ficha'};
-  let regla=buscarOS(os); if(!regla) return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'A CONFIRMAR SEGÚN OBRA SOCIAL - Llená la ficha'};
+  if(!os) return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'A CONFIRMAR'};
+  let regla=buscarOS(os); if(!regla) return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'A CONFIRMAR SEGUN OBRA SOCIAL'};
   let extraDom=esDom?(esResp?CONFIG.dom_respi:CONFIG.dom_basal):0;
   if(regla.nombre==='IOMA') return {total:CONFIG.ioma+extraDom, extraDom:extraDom, esDom:esDom, base:CONFIG.ioma, mensaje:`IOMA: $${CONFIG.ioma.toLocaleString()} diferencial + $${extraDom.toLocaleString()} domicilio`};
-  if(regla.cubreBase==='TODO' && regla.cubreDom==='SI') return {total:0, extraDom:extraDom, esDom:esDom, base:0, mensaje:'OSDE cubre todo. Paciente $0. Costo domicilio lo cubre OSDE.'};
-  if(regla.cubreBase==='TODO') return {total:extraDom, extraDom:extraDom, esDom:esDom, base:0, mensaje:'Cubre estudio. Pagás solo domicilio $'+extraDom.toLocaleString()};
+  if(regla.cubreBase==='TODO' && regla.cubreDom==='SI') return {total:0, extraDom:extraDom, esDom:esDom, base:0, mensaje:'OSDE cubre todo. Paciente $0.'};
+  if(regla.cubreBase==='TODO') return {total:extraDom, extraDom:extraDom, esDom:esDom, base:0, mensaje:'Cubre estudio. Pagas solo domicilio $'+extraDom.toLocaleString()};
   let base=esEEG?CONFIG.eeg:esResp?CONFIG.respi:CONFIG.basal;
   return {total:base+extraDom, extraDom:extraDom, esDom:esDom, base:base, mensaje:`${regla.nombre} no cubre, paga como particular $${(base+extraDom).toLocaleString()}`};
 }
@@ -41,19 +41,43 @@ window.elegirTipo=(tipo, btn)=>{
   document.querySelectorAll('.btn-tipo').forEach(b=>b.classList.remove('sel'));
   btn.classList.add('sel');
   document.getElementById('form1').style.display='block';
-  document.getElementById('labelTipo').innerText = tipo==='EEG' ? 'EEG - Solo particular' : tipo==='DOMICILIO' ? 'DOMICILIO - A convenir' : 'POLISOMNOGRAFÍA EN SENDA';
+  document.getElementById('labelTipo').innerText = tipo==='EEG' ? 'EEG - Solo particular - Jueves' : tipo==='DOMICILIO' ? 'DOMICILIO - A convenir - Domingos' : 'POLISOMNOGRAFIA EN SENDA - Lun, Mar, Jue';
   document.getElementById('campoDomicilio1').style.display = tipo==='DOMICILIO' ? 'block' : 'none';
+  // Mostrar el grupo de tildes que corresponde
+  document.getElementById('grupoEEG').style.display = tipo==='EEG' ? 'block' : 'none';
+  document.getElementById('grupoPSG').style.display = tipo!=='EEG' ? 'block' : 'none';
   window.scrollTo(0, document.getElementById('form1').offsetTop-20);
 };
+function getDiagnostico(){
+  let vals=[];
+  document.querySelectorAll('input[name="diag"]:checked').forEach(c=>vals.push(c.value));
+  return vals.join(' + ');
+}
+// ORDEN - COMPRIMIDA, no se tilda ni vuelve a cero
 window.leerOrden=(input)=>{
   let f=input.files[0]; if(!f) return;
-  let r=new FileReader(); r.onload=()=>{ ordenData=r.result; document.getElementById('ordenOk').innerText='✅ Orden subida: '+f.name; }; r.readAsDataURL(f);
+  document.getElementById('ordenOk').innerText='⏳ Comprimiendo orden... no toques nada';
+  if(f.type.includes('pdf')){
+    let r=new FileReader(); r.onload=()=>{ ordenData=r.result; document.getElementById('ordenOk').innerText='✅ Orden subida: '+f.name; }; r.readAsDataURL(f); return;
+  }
+  let img=new Image(); let url=URL.createObjectURL(f);
+  img.onload=()=>{
+    let canvas=document.createElement('canvas');
+    let max=1000; let w=img.width, h=img.height;
+    if(w>max){ h=h*max/w; w=max; }
+    canvas.width=w; canvas.height=h;
+    canvas.getContext('2d').drawImage(img,0,0,w,h);
+    ordenData=canvas.toDataURL('image/jpeg',0.7);
+    document.getElementById('ordenOk').innerText='✅ Orden subida: '+f.name+' (comprimida)';
+    URL.revokeObjectURL(url);
+  };
+  img.src=url;
 };
 window.irDias=()=>{
-  let n=document.getElementById('nombre').value.trim(); let c=document.getElementById('celu').value.trim(); let diag=document.getElementById('diagnostico').value.trim();
-  if(!tipoElegido) return alert('Elegí primero: EEG, POLISOMNOGRAFÍA SENDA o DOMICILIO');
-  if(!n||!c) return alert('Poné nombre y celu');
-  if(!diag) return alert('Elegí por qué pedís el estudio');
+  let n=document.getElementById('nombre').value.trim(); let c=document.getElementById('celu').value.trim(); let diag=getDiagnostico();
+  if(!tipoElegido) return alert('Elegi primero: EEG, POLISOMNOGRAFIA SENDA o DOMICILIO');
+  if(!n||!c) return alert('Pone nombre y celu');
+  if(!diag) return alert('Tilda por lo menos un motivo de por que piden el estudio');
   datosPaso1={nombre_paciente:n, telefono:c, diagnostico:diag, domicilio_paso1:document.getElementById('domicilio1').value||''};
   renderDias(); mostrar('paso2');
 };
@@ -72,8 +96,8 @@ function renderDias(){
     });
     diaHtml+=`</div>`; if(tieneLibre){ html+=diaHtml; }
   }
-  document.getElementById('listaDias').innerHTML=html||'<p>No hay días libres, escribinos al 2215983871.</p>';
-  document.getElementById('tituloDias').innerText = tipoElegido==='EEG' ? 'EEG - Jueves' : tipoElegido==='DOMICILIO' ? 'DOMICILIO - Domingos' : 'POLISOMNOGRAFÍA EN SENDA - Lun, Mar, Jue';
+  document.getElementById('listaDias').innerHTML=html||'<p>No hay dias libres, escribinos al 2215983871.</p>';
+  document.getElementById('tituloDias').innerText = tipoElegido==='EEG' ? 'EEG - Jueves' : tipoElegido==='DOMICILIO' ? 'DOMICILIO - Domingos' : 'POLISOMNOGRAFIA EN SENDA - Lun, Mar, Jue';
 }
 window.elegirDia=(fecha,hora,tipo)=>{
   elegido={fecha,hora,tipo};
@@ -86,7 +110,7 @@ window.enviarPedido=async()=>{
   try{
     let os=document.getElementById('obra_social').value.trim()||'PARTICULAR';
     let tipo=document.getElementById('tipoFicha').value;
-    if(tipo.includes('EEG') && !os.toUpperCase().includes('PARTICULAR')){ alert('⚠️ EEG solo particular. Se pone PARTICULAR.'); os='PARTICULAR'; document.getElementById('obra_social').value='PARTICULAR'; }
+    if(tipo.includes('EEG') && !os.toUpperCase().includes('PARTICULAR')){ alert('EEG solo particular. Se pone PARTICULAR.'); os='PARTICULAR'; document.getElementById('obra_social').value='PARTICULAR'; }
     let data={ nombre_paciente:datosPaso1.nombre_paciente, telefono:datosPaso1.telefono, diagnostico:datosPaso1.diagnostico,
       fecha:elegido.fecha, hora:elegido.hora, tipo_estudio:tipo, es_domicilio:tipoElegido==='DOMICILIO',
       obra_social:os, nro_afiliado:document.getElementById('nro_afiliado').value||'', dni:document.getElementById('dni').value||'',
@@ -100,7 +124,7 @@ window.enviarPedido=async()=>{
     let id=ref.id;
     let esDom=data.es_domicilio;
     let lugarTxt = esDom ? 'DOMICILIO DEL PACIENTE - '+(data.domicilio||data.localidad||'') : 'SENDA - 56 N° 1321 e/ 21 y 22';
-    let costoTxt = calc.total!==null ? ('$'+calc.total.toLocaleString()+' - '+calc.mensaje) : 'A CONFIRMAR SEGÚN TU OBRA SOCIAL - Te mandamos los costos';
+    let costoTxt = calc.total!==null ? ('$'+calc.total.toLocaleString()+' - '+calc.mensaje) : 'A CONFIRMAR SEGUN TU OBRA SOCIAL';
     document.getElementById('resumenFinal').innerHTML=`<b>${data.nombre_paciente}</b><br>${data.fecha} - ${data.hora} - ${tipo}<br><b>Lugar:</b> ${lugarTxt}<br><b>Debe pagar:</b> ${costoTxt}<br>${data.tiene_orden?'✅ Orden subida':''}`;
     document.getElementById('btnPDF').href=`pdf_turno.html?id=${id}`;
     document.getElementById('btnFicha').href=`ficha_paciente.html?id=${id}`;
@@ -110,7 +134,7 @@ window.enviarPedido=async()=>{
   }catch(e){ alert('Error al guardar pedido: '+e.message); console.log(e); }
 };
 window.abrirWA=()=>{
-  if(!textoWAGlobal) return alert('Primero apretá PEDIR TURNO');
+  if(!textoWAGlobal) return alert('Primero apreta PEDIR TURNO');
   let url=`https://wa.me/5492215983871?text=${encodeURIComponent(textoWAGlobal)}`;
   window.open(url,'_blank');
   setTimeout(()=>{ navigator.clipboard?.writeText(textoWAGlobal); }, 500);
@@ -125,54 +149,84 @@ onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacien
 onSnapshot(collection(db,"bloqueos_senda"),s=>{bloqueos=[];s.forEach(d=>bloqueos.push({id:d.id,...d.data()}));});
 onSnapshot(collection(db,"habilitaciones_senda"),s=>{habilitaciones=[];s.forEach(d=>habilitaciones.push({id:d.id,...d.data()}));});
 </script>
-<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:460px;margin:0 auto}.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;text-align:center}.top b{font-size:18px}.top span{font-size:12px;color:#9FB3A8}.barraWrap{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:12px 0}.barraWrap i{display:block;height:100%;background:#00E676;width:25%;transition:width .3s}.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}.card h3{color:#00E676;font-size:13px;letter-spacing:1.5px;margin:0 0 12px}label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700}input,select{width:100%;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;padding:14px;font-size:15px}.btn-tipo{flex:1;padding:14px 6px;border-radius:14px;border:2px solid #25332C;background:#151F1B;color:#fff;font-weight:900;font-size:13px;cursor:pointer;text-align:center}.btn-tipo.sel{background:#00E676;color:#000;border-color:#00E676}.btn{width:100%;background:#00E676;color:#000;border:0;padding:16px;border-radius:16px;font-weight:900;font-size:16px;margin-top:14px;cursor:pointer}.btn2{width:100%;background:#25332C;color:#fff;border:0;padding:14px;border-radius:14px;font-weight:800;margin-top:8px;cursor:pointer}.dia{background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:10px;margin:8px 0}.slot{width:100%;padding:10px;margin:4px 0;border-radius:10px;font-weight:800;border:0;text-align:left}.slot.verde{background:#0E3B22;color:#00E676;border:1px solid #00E676}.slot.gris{background:#222;color:#888}details{background:#111A16;border:2px solid #25332C;border-radius:12px;padding:12px;margin-top:10px}summary{cursor:pointer;font-weight:900}</style></head><body><div class="box">
+<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:460px;margin:0 auto}.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;text-align:center}.top b{font-size:18px}.top span{font-size:12px;color:#9FB3A8}.barraWrap{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:12px 0}.barraWrap i{display:block;height:100%;background:#00E676;width:25%;transition:width .3s}.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}.card h3{color:#00E676;font-size:13px;letter-spacing:1.5px;margin:0 0 12px}label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700}input,select{width:100%;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;padding:14px;font-size:15px}.btn-tipo{flex:1;padding:14px 6px;border-radius:14px;border:2px solid #25332C;background:#151F1B;color:#fff;font-weight:900;font-size:13px;cursor:pointer;text-align:center}.btn-tipo.sel{background:#00E676;color:#000;border-color:#00E676}.btn{width:100%;background:#00E676;color:#000;border:0;padding:16px;border-radius:16px;font-weight:900;font-size:16px;margin-top:14px;cursor:pointer}.btn2{width:100%;background:#25332C;color:#fff;border:0;padding:14px;border-radius:14px;font-weight:800;margin-top:8px;cursor:pointer}.dia{background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:10px;margin:8px 0}.slot{width:100%;padding:10px;margin:4px 0;border-radius:10px;font-weight:800;border:0;text-align:left}.slot.verde{background:#0E3B22;color:#00E676;border:1px solid #00E676}.slot.gris{background:#222;color:#888}.chk{display:flex;align-items:center;gap:10px;background:#0B0F0D;border:2px solid #25332C;border-radius:12px;padding:12px;margin:6px 0;font-size:14px}.chk input{width:22px;height:22px;accent-color:#00E676;flex-shrink:0}.subtitulo{background:#00E676;color:#000;font-weight:900;font-size:12px;padding:6px 10px;border-radius:8px;margin:14px 0 8px;letter-spacing:1px}details{background:#111A16;border:2px solid #25332C;border-radius:12px;padding:12px;margin-top:10px}summary{cursor:pointer;font-weight:900}</style></head><body><div class="box">
 <div class="top"><b>🌙 SENDA - Sacar Turno</b><br><span>PSG NOC • La Plata</span></div>
 <div class="barraWrap"><i id="barra"></i></div>
 <div id="paso1">
-  <div class="card"><h3>1. ¿QUÉ ESTUDIO NECESITÁS?</h3>
+  <div class="card"><h3>1. ¿QUE ESTUDIO NECESITAS?</h3>
     <div style="display:flex;gap:8px">
       <button class="btn-tipo" onclick="elegirTipo('EEG',this)">🧠<br>EEG</button>
-      <button class="btn-tipo" onclick="elegirTipo('SENDA',this)">🌙<br>POLISOMNOGRAFÍA<br>SENDA</button>
+      <button class="btn-tipo" onclick="elegirTipo('SENDA',this)">🌙<br>POLISOMNOGRAFIA<br>SENDA</button>
       <button class="btn-tipo" onclick="elegirTipo('DOMICILIO',this)">🏠<br>DOMICILIO</button>
     </div>
     <p id="labelTipo" style="font-size:12px;color:#00E676;text-align:center;margin-top:8px"></p>
   </div>
   <div id="form1" class="card" style="display:none"><h3>DATOS + MOTIVO + ORDEN</h3>
-    <label>¿Por qué pedís el estudio? - Diagnóstico / Motivo</label>
-    <select id="diagnostico"><option value="">Elegí el motivo...</option><option>Ronquidos</option><option>Apnea del sueño - Se corta la respiración</option><option>Insomnio - No puedo dormir</option><option>Me despierto muchas veces</option><option>Somnolencia diurna - Me duermo de día</option><option>Epilepsia / Convulsiones - EEG</option><option>Desmayos / Síncope</option><option>Dolor de cabeza al despertar</option><option>Niño - Ronca / Apnea / Problemas para dormir</option><option>Control / Seguimiento</option><option>Otro - Lo escribo en observaciones</option></select>
-    <label>Nombre y apellido</label><input id="nombre" placeholder="Ej: Juan Pérez">
+    <label>¿Por que piden el estudio? - Tilda todo lo que tenga</label>
+    <div id="grupoEEG" style="display:none">
+      <div class="subtitulo">🧠 EEG - 1 HORA</div>
+      <label class="chk"><input type="checkbox" name="diag" value="Ausencias"> Ausencias</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Epilepsia"> Epilepsia</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Convulsiones"> Convulsiones</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Desmayos / Sincope"> Desmayos / Síncope</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Cefalea"> Cefalea / Dolor de cabeza</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Trastorno de conducta"> Trastorno de conducta</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Retraso madurativo"> Retraso madurativo</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Control EEG"> Control EEG</label>
+    </div>
+    <div id="grupoPSG" style="display:none">
+      <div class="subtitulo">🌙 PSG BASAL - TODA LA NOCHE</div>
+      <label class="chk"><input type="checkbox" name="diag" value="Insomnio"> Insomnio - No puedo dormir</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Despertares frecuentes"> Me despierto muchas veces</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Somnolencia diurna"> Somnolencia diurna - Me duermo de dia</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Ausencias"> Ausencias</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Epilepsia nocturna"> Epilepsia nocturna</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Sonambulismo"> Sonambulismo</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Terrores nocturnos"> Terrores nocturnos</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Movimientos de piernas"> Movimientos de piernas</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Bruxismo"> Bruxismo - Rechina los dientes</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Enuresis"> Enuresis - Se hace pis de noche</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Cefalea al despertar"> Cefalea al despertar</label>
+      <div class="subtitulo">💨 RESPIRATORIO - 6 HORAS</div>
+      <label class="chk"><input type="checkbox" name="diag" value="Ronquidos"> Ronquidos</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Apnea del sueño"> Apnea del sueño</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Se corta la respiracion"> Se corta la respiración</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Ahogo nocturno"> Ahogo nocturno</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Somnolencia diurna - Respiratorio"> Somnolencia diurna</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Hipertension"> Hipertensión</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Obesidad / Sobrepeso"> Obesidad / Sobrepeso</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Uso de CPAP"> Uso de CPAP</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Control post CPAP"> Control post CPAP</label>
+      <label class="chk"><input type="checkbox" name="diag" value="Nino ronca"> Niño - Ronca / Apnea</label>
+    </div>
+    <label>Nombre y apellido</label><input id="nombre" placeholder="Ej: Juan Perez">
     <label>Celular / WhatsApp</label><input id="celu" placeholder="Ej: 221 123-4567">
-    <div id="campoDomicilio1" style="display:none"><label>Domicilio - Para domicilio</label><input id="domicilio1" placeholder="Calle, número, entre calles"></div>
-    <label>Subir orden médica (foto / PDF)</label><input id="ordenFile" type="file" accept="image/*,.pdf" onchange="leerOrden(this)">
+    <div id="campoDomicilio1" style="display:none"><label>Domicilio - Para domicilio</label><input id="domicilio1" placeholder="Calle, numero, entre calles"></div>
+    <label>Subir orden medica (foto / PDF)</label><input id="ordenFile" type="file" accept="image/*,.pdf" onchange="leerOrden(this)">
     <p id="ordenOk" style="font-size:12px;color:#00E676"></p>
-    <p style="font-size:12px;color:#9FB3A8">La orden la vemos nosotros en tu ficha. Si ya la subiste, no la traigas impresa.</p>
-    <button class="btn" onclick="irDias()">Ver días y horarios disponibles →</button>
+    <button class="btn" onclick="irDias()">Ver dias y horarios disponibles →</button>
   </div>
-  <details><summary>ℹ️ ¿Cómo funciona?</summary><p style="font-size:13px;color:#9FB3A8">Elegís EEG, SENDA o DOMICILIO, ponés motivo, nombre, celu y subís la orden. Elegís día, llenás tu ficha con obra social y domicilio, y te sale el WhatsApp de pedido de turno + PDF.</p></details>
 </div>
 <div id="paso2" style="display:none">
-  <div class="card"><h3>2. ELEGÍ DÍA Y HORARIO</h3><p id="tituloDias" style="font-size:13px;color:#9FB3A8"></p><div id="listaDias"></div></div>
+  <div class="card"><h3>2. ELEGI DIA Y HORARIO</h3><p id="tituloDias" style="font-size:13px;color:#9FB3A8"></p><div id="listaDias"></div></div>
   <button class="btn2" onclick="mostrar('paso1')">← Volver</button>
 </div>
 <div id="paso3" style="display:none">
-  <div class="card"><h3>3. LLENÁ TUS DATOS - LISTA COMPLETA</h3><p id="resumenElegido" style="background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;font-size:13px"></p>
+  <div class="card"><h3>3. LLENA TUS DATOS - LISTA COMPLETA</h3><p id="resumenElegido" style="background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;font-size:13px"></p>
     <label>Tipo de estudio</label><input id="tipoFicha" readonly>
     <label>Obra social</label><input id="obra_social" placeholder="IOMA / PARTICULAR / OSDE / OSPE / OSPRERA / OTRA">
-    <label>N° Afiliado</label><input id="nro_afiliado" placeholder="Si no tenés, dejalo vacío">
+    <label>N° Afiliado</label><input id="nro_afiliado" placeholder="Si no tenes, dejalo vacio">
     <label>DNI</label><input id="dni" placeholder="Ej: 34.567.890">
-    <label>Domicilio</label><input id="domicilioFicha" placeholder="Calle, número, entre calles">
+    <label>Domicilio</label><input id="domicilioFicha" placeholder="Calle, numero, entre calles">
     <label>Localidad</label><input id="localidad" placeholder="Ej: La Plata">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>F. Nacimiento</label><input id="fecha_nac" type="date"></div><div><label>Edad</label><input id="edad"></div></div>
-    <label>Medicación</label><input id="medicacion" placeholder="Ej: Enalapril a la noche">
-    <p style="font-size:12px;color:#9FB3A8">Si es domicilio, el PDF va a decir DOMICILIO DEL PACIENTE, no la dirección de SENDA.</p>
+    <label>Medicacion</label><input id="medicacion" placeholder="Ej: Enalapril a la noche">
   </div>
   <button class="btn" onclick="enviarPedido()">✅ PEDIR TURNO POR WHATSAPP →</button>
-  <button class="btn2" onclick="mostrar('paso2')">← Cambiar día</button>
+  <button class="btn2" onclick="mostrar('paso2')">← Cambiar dia</button>
 </div>
 <div id="paso4" style="display:none">
-  <div class="card"><h3>✅ PEDIDO LISTO</h3><p id="resumenFinal" style="font-size:14px;line-height:1.6"></p>
-    <p style="font-size:12px;color:#9FB3A8">Ya tenemos tu obra social y domicilio. Si era A CONFIRMAR, te mandamos los costos por WhatsApp.</p>
-  </div>
+  <div class="card"><h3>✅ PEDIDO LISTO</h3><p id="resumenFinal" style="font-size:14px;line-height:1.6"></p></div>
   <button class="btn" style="background:#25D366" onclick="abrirWA()">💬 ENVIAR PEDIDO POR WHATSAPP</button>
   <button class="btn2" onclick="copiarWA()">📋 COPIAR MENSAJE (si no abre WhatsApp)</button>
   <a id="btnPDF" href="#" target="_blank"><button class="btn2">📄 VER MI PDF</button></a>
