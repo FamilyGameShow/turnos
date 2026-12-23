@@ -6,7 +6,6 @@ const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-g
 const app=initializeApp(cfg); const db=getFirestore(app);
 const BASE="https://familygameshow.github.io/turnos";
 let id=new URLSearchParams(location.search).get('id'); let datos=null; let ordenData='';
-const ESTADOS={'01 NUEVO':'01 NUEVO','02 CONFIRMADO':'02 CONFIRMADO','03 RECONFIRMADO':'03 RECONFIRMADO','04 ESTUDIO HECHO':'04 ESTUDIO HECHO','04-A A REHACER':'04-A A REHACER','05 FALTA PAPEL':'05 FALTA PAPEL','06 INFORMADO':'06 INFORMADO','07 SUPERVISADO':'07 SUPERVISADO','08 ENTREGADO':'08 ENTREGADO'};
 window.guardarFicha=async()=>{
   if(!id) return alert('Falta ID');
   try{
@@ -16,6 +15,7 @@ window.guardarFicha=async()=>{
       numero_ati:document.getElementById('numero_ati').value||'', numero_estudio:document.getElementById('numero_ati').value||'',
       estado:document.getElementById('estadoSelect').value||'01 NUEVO',
       quien_informa:document.getElementById('quienInforma').value||'FITO',
+      tecnico:document.getElementById('tecnico').value||'SEBA',
       falta_papel:document.getElementById('faltaPapel').value||'',
       informe_drive:document.getElementById('informe_drive').value||'', trazado_drive:document.getElementById('informe_drive_trazado').value||'', informe_texto:document.getElementById('informeTexto').value||'',
       es_domicilio:document.getElementById('tipo').value.includes('DOMICILIO')
@@ -24,13 +24,10 @@ window.guardarFicha=async()=>{
     await updateDoc(doc(db,"pacientes_senda",id),upd); datos={...datos,...upd};
     document.getElementById('msg').innerText='✅ Guardado - '+new Date().toLocaleTimeString();
     document.getElementById('estadoTxt').innerText=upd.estado;
-    alert('✅ Guardado - '+upd.estado+' - Informa: '+upd.quien_informa);
+    alert('✅ Guardado - '+upd.estado+' - Informa: '+upd.quien_informa+' - Técnico: '+upd.tecnico);
   }catch(e){ document.getElementById('msg').innerText='❌ '+e.message; alert(e.message); }
 };
-window.cambiarEstadoRapido=async(est)=>{
-  document.getElementById('estadoSelect').value=est;
-  await guardarFicha();
-};
+window.cambiarEstadoRapido=async(est)=>{ document.getElementById('estadoSelect').value=est; await guardarFicha(); };
 window.guardarInforme=async()=>{
   let linkDrive=document.getElementById('informe_drive').value.trim(); let linkTrazado=document.getElementById('informe_drive_trazado').value.trim();
   if(!linkDrive && !linkTrazado) return alert('Primero pegá el link de Drive');
@@ -53,9 +50,8 @@ async function cargar(){
   let s=await getDoc(doc(db,"pacientes_senda",id)); if(!s.exists()) return;
   datos=s.data(); let set=(i,v)=>{ let el=document.getElementById(i); if(el) el.value=v||''; };
   set('nombre',datos.nombre_paciente); set('telefono',datos.telefono); set('diagnostico',datos.diagnostico); set('fecha',datos.fecha); set('hora',datos.hora); set('tipo',datos.tipo_estudio); set('obra',datos.obra_social); set('afiliado',datos.nro_afiliado); set('dni',datos.dni); set('domicilio',datos.domicilio); set('localidad',datos.localidad); set('fnac',datos.fecha_nac); set('edad',datos.edad); set('medicacion',datos.medicacion); set('obs',datos.observaciones); set('numero_ati',datos.numero_ati||datos.numero_estudio); set('informeTexto',datos.informe_texto); set('informe_drive',datos.informe_drive); set('informe_drive_trazado',datos.trazado_drive); set('faltaPapel',datos.falta_papel);
-  // Mapeo de estados viejos a nuevos
   let est=datos.estado||'01 NUEVO'; if(est==='PENDIENTE') est='01 NUEVO'; if(est==='CONFIRMADO') est='02 CONFIRMADO'; if(est==='PARA_INFORMAR') est='05 FALTA PAPEL'; if(est==='INFORMADO') est='06 INFORMADO'; if(est==='TERMINADO') est='08 ENTREGADO';
-  set('estadoSelect',est); set('quienInforma',datos.quien_informa||'FITO');
+  set('estadoSelect',est); set('quienInforma',datos.quien_informa||'FITO'); set('tecnico',datos.tecnico||'SEBA');
   document.getElementById('estadoTxt').innerText=est;
   if(datos.orden_foto) document.getElementById('ordenImg').innerHTML=`<a href="${datos.orden_foto}" target="_blank"><img src="${datos.orden_foto}" style="width:100%;border-radius:12px"></a>`;
   if(datos.informe_drive) document.getElementById('informeLinkActual').innerHTML=`<a href="${datos.informe_drive}" target="_blank">📄 Abrir informe en Drive</a>`;
@@ -67,6 +63,7 @@ cargar();
 <div class="card" style="border-color:#FFD700"><label>📌 ESTADO</label><select id="estadoSelect"><option>01 NUEVO</option><option>02 CONFIRMADO</option><option>03 RECONFIRMADO</option><option>04 ESTUDIO HECHO</option><option>04-A A REHACER</option><option>05 FALTA PAPEL</option><option>06 INFORMADO</option><option>07 SUPERVISADO</option><option>08 ENTREGADO</option></select>
 <div style="margin-top:8px"><button class="chip" style="background:#38BDF8" onclick="cambiarEstadoRapido('03 RECONFIRMADO')">03 RECONFIRMADO</button><button class="chip" style="background:#00E676" onclick="cambiarEstadoRapido('04 ESTUDIO HECHO')">04 HECHO</button><button class="chip" style="background:#EF4444;color:#fff" onclick="cambiarEstadoRapido('04-A A REHACER')">04-A REHACER</button><button class="chip" style="background:#FF8A00" onclick="cambiarEstadoRapido('05 FALTA PAPEL')">05 FALTA PAPEL</button></div>
 <label>👨‍⚕️ ¿QUIÉN INFORMA?</label><select id="quienInforma" style="border:2px solid #FFD700"><option value="FITO">FITO - Neurológico / EEG</option><option value="SABRINA">SABRINA - Respiratorio</option><option value="FITO Y SABRINA">FITO Y SABRINA - Los dos</option></select>
+<label>👨‍🔧 ¿QUIÉN LO HACE? - TÉCNICO</label><select id="tecnico" style="border:2px solid #00E676"><option value="SEBA">SEBA - Jueves</option><option value="MARIELA">MARIELA - Día habilitado</option><option value="OTRO">OTRO / A DEFINIR</option></select>
 <label>⚠️ ¿QUÉ PAPEL FALTA? (si es 05)</label><input id="faltaPapel" placeholder="Ej: Falta autorización IOMA / Falta orden">
 </div>
 <div class="card" style="border-color:#FFD700"><label>🔢 N° ESTUDIO / ATI</label><input id="numero_ati" class="ati" placeholder="Ej: 4582"></div>
