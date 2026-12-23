@@ -15,15 +15,15 @@ function calcularDebePagar(p){
   let esEEG=(p.tipo_estudio||'').includes('EEG');
   let esResp=(p.tipo_estudio||'').includes('RESPIRATORIO')||(p.tipo_estudio||'').includes('APNEAS')||(p.tipo_estudio||'').includes('6HS');
   let esDom=p.es_domicilio||(p.tipo_estudio||'').includes('DOMICILIO');
-  if(esEEG && os && !os.includes('PARTICULAR') && os!=='') return {total:null, mensaje:'EEG SOLO PARTICULAR'};
-  if(!os) return {total:null, mensaje:'A CONFIRMAR - Llená la ficha'};
-  let regla=buscarOS(os); if(!regla) return {total:null, mensaje:'A CONFIRMAR SEGÚN OBRA SOCIAL - Llená la ficha'};
+  if(esEEG && os && !os.includes('PARTICULAR') && os!=='') return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'EEG SOLO PARTICULAR'};
+  if(!os) return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'A CONFIRMAR - Llená la ficha'};
+  let regla=buscarOS(os); if(!regla) return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'A CONFIRMAR SEGÚN OBRA SOCIAL - Llená la ficha'};
   let extraDom=esDom?(esResp?CONFIG.dom_respi:CONFIG.dom_basal):0;
-  if(regla.nombre==='IOMA') return {total:CONFIG.ioma+extraDom, extraDom, esDom, mensaje:`IOMA: $${CONFIG.ioma.toLocaleString()} diferencial + $${extraDom.toLocaleString()} domicilio`};
-  if(regla.cubreBase==='TODO' && regla.cubreDom==='SI') return {total:0, extraDom, esDom, mensaje:'OSDE cubre todo. Paciente $0. Costo domicilio lo cubre OSDE.'};
-  if(regla.cubreBase==='TODO') return {total:extraDom, extraDom, esDom, mensaje:'Cubre estudio. Pagás solo domicilio $'+extraDom.toLocaleString()};
+  if(regla.nombre==='IOMA') return {total:CONFIG.ioma+extraDom, extraDom:extraDom, esDom:esDom, base:CONFIG.ioma, mensaje:`IOMA: $${CONFIG.ioma.toLocaleString()} diferencial + $${extraDom.toLocaleString()} domicilio`};
+  if(regla.cubreBase==='TODO' && regla.cubreDom==='SI') return {total:0, extraDom:extraDom, esDom:esDom, base:0, mensaje:'OSDE cubre todo. Paciente $0. Costo domicilio lo cubre OSDE.'};
+  if(regla.cubreBase==='TODO') return {total:extraDom, extraDom:extraDom, esDom:esDom, base:0, mensaje:'Cubre estudio. Pagás solo domicilio $'+extraDom.toLocaleString()};
   let base=esEEG?CONFIG.eeg:esResp?CONFIG.respi:CONFIG.basal;
-  return {total:base+extraDom, extraDom, esDom, mensaje:`${regla.nombre} no cubre, paga como particular $${(base+extraDom).toLocaleString()}`};
+  return {total:base+extraDom, extraDom:extraDom, esDom:esDom, base:base, mensaje:`${regla.nombre} no cubre, paga como particular $${(base+extraDom).toLocaleString()}`};
 }
 function slotsDelDia(fecha){
   let fISO=iso(fecha); let dow=fecha.getDay();
@@ -58,7 +58,7 @@ window.irDias=()=>{
   renderDias(); mostrar('paso2');
 };
 function renderDias(){
-  let hoy=new Date(); let html=''; let encontrados=0;
+  let hoy=new Date(); let html='';
   for(let i=0;i<28;i++){ let d=new Date(hoy); d.setDate(hoy.getDate()+i); let fISO=iso(d);
     let slots=slotsDelDia(d); let bloq=bloqueos.find(b=>b.fecha===fISO);
     if(bloq || slots.length===0) continue;
@@ -70,7 +70,7 @@ function renderDias(){
       if(ocupado) diaHtml+=`<button class="slot gris" disabled>OCUPADO ${s.h}</button>`;
       else { tieneLibre=true; let label=s.tipo==='EEG'?`EEG ${s.h}`:s.tipo==='DOMICILIO'?`🏠 DOMICILIO - A CONVENIR`:s.tipo==='PSG_RESP'?`RESP 23-05hs`:`PSG ${s.h}`; diaHtml+=`<button class="slot verde" onclick="elegirDia('${fISO}','${s.h}','${s.tipo}')">${label}</button>`; }
     });
-    diaHtml+=`</div>`; if(tieneLibre){ html+=diaHtml; encontrados++; }
+    diaHtml+=`</div>`; if(tieneLibre){ html+=diaHtml; }
   }
   document.getElementById('listaDias').innerHTML=html||'<p>No hay días libres, escribinos al 2215983871.</p>';
   document.getElementById('tituloDias').innerText = tipoElegido==='EEG' ? 'EEG - Jueves' : tipoElegido==='DOMICILIO' ? 'DOMICILIO - Domingos' : 'POLISOMNOGRAFÍA EN SENDA - Lun, Mar, Jue';
@@ -89,13 +89,13 @@ window.enviarPedido=async()=>{
     if(tipo.includes('EEG') && !os.toUpperCase().includes('PARTICULAR')){ alert('⚠️ EEG solo particular. Se pone PARTICULAR.'); os='PARTICULAR'; document.getElementById('obra_social').value='PARTICULAR'; }
     let data={ nombre_paciente:datosPaso1.nombre_paciente, telefono:datosPaso1.telefono, diagnostico:datosPaso1.diagnostico,
       fecha:elegido.fecha, hora:elegido.hora, tipo_estudio:tipo, es_domicilio:tipoElegido==='DOMICILIO',
-      obra_social:os, nro_afiliado:document.getElementById('nro_afiliado').value, dni:document.getElementById('dni').value,
-      domicilio:document.getElementById('domicilioFicha').value, localidad:document.getElementById('localidad').value,
-      fecha_nac:document.getElementById('fecha_nac').value, edad:document.getElementById('edad').value,
-      medicacion:document.getElementById('medicacion').value, orden_foto:ordenData, orden_url:ordenData, tiene_orden:!!ordenData,
+      obra_social:os, nro_afiliado:document.getElementById('nro_afiliado').value||'', dni:document.getElementById('dni').value||'',
+      domicilio:document.getElementById('domicilioFicha').value||'', localidad:document.getElementById('localidad').value||'',
+      fecha_nac:document.getElementById('fecha_nac').value||'', edad:document.getElementById('edad').value||'',
+      medicacion:document.getElementById('medicacion').value||'', orden_foto:ordenData||'', orden_url:ordenData||'', tiene_orden:!!ordenData,
       estado:'PENDIENTE', fecha_creacion:new Date().toISOString() };
     let calc=calcularDebePagar(data);
-    data.plata_total=calc.total; data.plata_extra_domicilio=calc.extraDom; data.debe_pagar_paciente=calc.total; data.mensaje_costo=calc.mensaje;
+    data.plata_total=calc.total ?? null; data.plata_base=calc.base || 0; data.plata_extra_domicilio=calc.extraDom || 0; data.debe_pagar_paciente=calc.total ?? null; data.mensaje_costo=calc.mensaje || '';
     let ref=await addDoc(collection(db,"pacientes_senda"), data);
     let id=ref.id;
     let esDom=data.es_domicilio;
