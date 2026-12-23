@@ -4,31 +4,35 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase
 import {getFirestore,collection,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
-let pacientes=[]; let mesSel=new Date().toISOString().slice(0,7);
+let pacientes=[]; let mesSel=new Date().toISOString().slice(0,7); let tecSel='TODOS';
 window.cambiarMes=(v)=>{ mesSel=v; render(); };
+window.cambiarTec=(v)=>{ tecSel=v; render(); };
 function render(){
-  let lista=pacientes.filter(p=>(p.fecha||'').startsWith(mesSel));
-  let porOS={}; let porEstado={}; let porTipo={};
-  lista.forEach(p=>{ let os=(p.obra_social||'SIN OS').toUpperCase(); porOS[os]=(porOS[os]||0)+1; porEstado[p.estado||'SIN ESTADO']=(porEstado[p.estado||'SIN ESTADO']||0)+1; let t=(p.tipo_estudio||'SIN TIPO').slice(0,20); porTipo[t]=(porTipo[t]||0)+1; });
+  let lista=pacientes.filter(p=>(p.fecha||'').startsWith(mesSel) && (tecSel==='TODOS' || (p.tecnico||'SEBA')===tecSel));
+  let porOS={}; let porEstado={}; let porTipo={}; let porTec={};
+  lista.forEach(p=>{ let os=(p.obra_social||'SIN OS').toUpperCase(); porOS[os]=(porOS[os]||0)+1; porEstado[p.estado||'SIN ESTADO']=(porEstado[p.estado||'SIN ESTADO']||0)+1; let t=(p.tipo_estudio||'SIN TIPO').slice(0,20); porTipo[t]=(porTipo[t]||0)+1; let tc=p.tecnico||'SEBA'; porTec[tc]=(porTec[tc]||0)+1; });
   let hechos=lista.filter(p=>['04 ESTUDIO HECHO','05 FALTA PAPEL','06 INFORMADO','07 SUPERVISADO','08 ENTREGADO'].includes(p.estado||'')).length;
-  document.getElementById('resumen').innerHTML=`<div class="big">📅 ${mesSel}<br><b style="font-size:36px">${lista.length}</b> turnos<br><b style="font-size:36px;color:#00E676">${hechos}</b> estudios hechos</div>`;
+  document.getElementById('resumen').innerHTML=`<div class="big">📅 ${mesSel} - Técnico: ${tecSel}<br><b style="font-size:36px">${lista.length}</b> turnos<br><b style="font-size:36px;color:#00E676">${hechos}</b> estudios hechos</div>`;
   let tablaOS=Object.entries(porOS).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('');
   let tablaEst=Object.entries(porEstado).sort().map(([k,v])=>`<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('');
   let tablaTipo=Object.entries(porTipo).map(([k,v])=>`<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('');
+  let tablaTec=Object.entries(porTec).map(([k,v])=>`<tr><td>🧑‍🔧 ${k}</td><td><b>${v}</b></td></tr>`).join('');
   document.getElementById('tOS').innerHTML=tablaOS||'<tr><td>Sin datos este mes</td></tr>';
   document.getElementById('tEst').innerHTML=tablaEst;
   document.getElementById('tTipo').innerHTML=tablaTipo;
-  // Lista HECHOS - no desaparece nunca
-  document.getElementById('hechos').innerHTML=lista.filter(p=>p.estado==='08 ENTREGADO').map(p=>`<tr><td>${p.fecha}</td><td>${p.tipo_estudio||''}</td><td>${p.obra_social||''}</td><td>${p.quien_informa||''}</td><td>${p.numero_ati||''}</td></tr>`).join('')||'<tr><td colspan=5>Sin entregados este mes</td></tr>';
+  document.getElementById('tTec').innerHTML=tablaTec;
+  document.getElementById('hechos').innerHTML=lista.filter(p=>p.estado==='08 ENTREGADO').map(p=>`<tr><td>${p.fecha}</td><td>${p.tipo_estudio||''}</td><td>${p.obra_social||''}</td><td>${p.tecnico||''}</td><td>${p.quien_informa||''}</td><td>${p.numero_ati||''}</td></tr>`).join('')||'<tr><td colspan=6>Sin entregados este mes</td></tr>';
 }
 onSnapshot(collection(db,"pacientes_senda"),s=>{ pacientes=[]; s.forEach(d=>pacientes.push({id:d.id,...d.data()})); render(); });
 </script>
-<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;padding:14px}.box{max-width:600px;margin:0 auto}.big{background:#151F1B;border:2px solid #00E676;border-radius:16px;padding:16px;text-align:center;margin:10px 0}table{width:100%;border-collapse:collapse;background:#151F1B;border-radius:12px;overflow:hidden}td,th{padding:8px;border-bottom:1px solid #25332C;font-size:13px}h3{color:#FFD700}select{padding:10px;background:#151F1B;color:#fff;border:2px solid #25332C;border-radius:10px}</style></head><body><div class="box">
+<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;padding:14px}.box{max-width:600px;margin:0 auto}.big{background:#151F1B;border:2px solid #00E676;border-radius:16px;padding:16px;text-align:center;margin:10px 0}table{width:100%;border-collapse:collapse;background:#151F1B;border-radius:12px;overflow:hidden}td,th{padding:8px;border-bottom:1px solid #25332C;font-size:13px}h3{color:#FFD700}select,input{padding:10px;background:#151F1B;color:#fff;border:2px solid #25332C;border-radius:10px}</style></head><body><div class="box">
 <h2>📊 SENDA - Estadísticas</h2><p style="color:#9FB3A8;font-size:13px">Sin nombres, solo números. Para Díaz Basanta y para vos.</p>
 <label>Mes</label><input type="month" id="mes" onchange="cambiarMes(this.value)"><script>document.getElementById('mes').value=new Date().toISOString().slice(0,7)</script>
+<label>Técnico</label><select onchange="cambiarTec(this.value)"><option value="TODOS">TODOS - Seba + Mariela</option><option value="SEBA">SOLO SEBA</option><option value="MARIELA">SOLO MARIELA</option></select>
 <div id="resumen"></div>
+<h3>Por Técnico</h3><table id="tTec"></table>
 <h3>Por Obra Social</h3><table id="tOS"></table>
 <h3>Por Estado (01 al 08)</h3><table id="tEst"></table>
 <h3>Por Tipo de Estudio</h3><table id="tTipo"></table>
-<h3>📋 Lista HECHOS - 08 ENTREGADO (no desaparece)</h3><table><tr><th>Fecha</th><th>Tipo</th><th>OS</th><th>Informa</th><th>ATI</th></tr><tbody id="hechos"></tbody></table>
+<h3>📋 Lista HECHOS - 08 ENTREGADO (no desaparece)</h3><table><tr><th>Fecha</th><th>Tipo</th><th>OS</th><th>Técnico</th><th>Informa</th><th>ATI</th></tr><tbody id="hechos"></tbody></table>
 </div></body></html>
