@@ -1,13 +1,38 @@
-<!DOCTYPE html><html lang="es" class="notranslate" translate="no"><head><meta charset="UTF-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>SENDA - Indice</title>
-<style>body{background:#0f172a;color:#fff;font-family:sans-serif;padding:20px}h1{color:#00f5d4;text-align:center}a{display:block;background:#1e293b;border:1px solid #334155;padding:15px;margin:10px 0;border-radius:10px;color:#fff;text-decoration:none;font-weight:bold;text-align:center}a.admin{border-color:#ffd166;color:#ffd166}a.ficha{border-color:#00f5d4;color:#00f5d4}</style>
-</head><body>
-<h1 class="notranslate">🌙 SENDA COMUNIDAD - Turnos Lun Mar Jue Noche</h1>
-<p style="text-align:center;color:#94a3b8;font-size:0.8rem">Todo es NOCHE DEL LUNES / MARTES / JUEVES - No hay Viernes<br>Lunes 03hs = lunes noche, madrugada del martes</p>
-
-<a href="turno.html">📱 TURNO.HTML - Link para pacientes</a>
-<a href="admin_auto.html" class="admin">🚀 ADMIN_AUTO.HTML - Solo Lun Mar Jue (AUTO)</a>
-<a href="ficha.html" class="ficha">📋 FICHA.HTML - Ficha PSG NOC</a>
-<a href="lista_mensual.html">📊 LISTA_MENSUAL.HTML - Totales y plata</a>
-
-<div style="background:#fef3c7;color:#92400e;padding:10px;border-radius:8px;margin-top:20px;font-size:0.75rem;text-align:center">Si ves "enviar" es el traductor de Chrome. Desactivalo o usa este indice con notranslate.</div>
-</body></html>
+<!DOCTYPE html><html lang="es" class="notranslate" translate="no"><head><meta charset="UTF-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>SENDA - Inicio</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:16px}
+.box{max-width:520px;margin:0 auto}
+h1{color:#00E676;text-align:center;font-size:22px;margin:6px 0}
+.sub{text-align:center;color:#9FB3A8;font-size:12px;line-height:1.4}
+.seccion{margin:18px 0 8px;font-size:12px;font-weight:900;letter-spacing:1px;color:#9FB3A8}
+a{display:block;padding:16px;margin:8px 0;border-radius:16px;color:#fff;text-decoration:none;font-weight:900;text-align:left;border:2px solid #25332C;background:#151F1B}
+a small{display:block;font-weight:400;font-size:12px;color:#9FB3A8;margin-top:4px}
+a.paciente{border-color:#00E676;background:#0E3B22}
+a.fito{border-color:#38BDF8;background:#0A1A2E}
+a.sabrina{border-color:#E879F9;background:#2A0A2E}
+a.tecnicos{border-color:#FFD700;background:#3B2E00;color:#FFD700}
+a.tecnicosM{border-color:#E879F9;background:#2A0A2E;color:#E879F9}
+a.admin{border-color:#FF8A00;background:#3B1A00}
+a.dueno{border-color:#00E676;background:#0A2E1F}
+a.gris{border-color:#25332C}
+.badge{display:inline-block;padding:3px 8px;border-radius:20px;font-size:10px;font-weight:900;margin-left:6px;vertical-align:middle}
+</style></head><body><div class="box">
+<h1>🌙 SENDA COMUNIDAD</h1>
+<p class="sub">Turnos Lun - Mar - Jue Noche<br>Lunes 03hs = lunes noche, madrugada del martes<br>No hay Viernes</p>
+<div class="seccion">📱 PARA PACIENTES - Este link es el que mandás por WhatsApp</div>
+<a href="turno.html" class="paciente">📱 PEDIR TURNO <span class="badge" style="background:#00E676;color:#000">PACIENTE</span><small>Sacar turno, elegir día / hora, llenar ficha. Único link que le pasás al paciente.</small></a>
+<div class="seccion">👨‍⚕️ EQUIPO QUE INFORMA - Fito y Sabrina entran acá</div>
+<a href="informes.html" class="fito">🔵 INFORMES - FITO <span class="badge" style="background:#38BDF8;color:#000">FITO</span><small>Solo tus estudios neurológicos / EEG + los que son FITO Y SABRINA.</small></a>
+<a href="informes.html" class="sabrina">🟣 INFORMES - SABRINA <span class="badge" style="background:#E879F9;color:#000">SABRINA</span><small>Solo tus estudios respiratorios + los que son FITO Y SABRINA.</small></a>
+<div class="seccion">🧑‍🔧 TÉCNICOS - Cada uno ve solo sus pacientes</div>
+<a href="admin_turno.html?tecnico=SEBA" class="tecnicos">🧑‍🔧 TÉCNICOS - SEBA <span class="badge" style="background:#FFD700;color:#000">SEBA</span><small>Solo tus pacientes. Jueves + días que habilites. No ves los de Mariela.</small></a>
+<a href="admin_turno.html?tecnico=MARIELA" class="tecnicosM">👩‍🔧 TÉCNICOS - MARIELA <span class="badge" style="background:#E879F9;color:#000">MARIELA</span><small>Solo tus pacientes. Días que te habiliten. No ves los de Seba.</small></a>
+<a href="admin_turno.html" class="gris">👁 VER TODOS - Solo Seba / Dueño<small>Calendario completo, todos los técnicos, todos los días.</small></a>
+<a href="ficha.html" class="gris">📋 FICHA TÉCNICA <small>Se abre desde el admin con el paciente. ATI, orden, Drive, quién informa, técnico, falta papel.</small></a>
+<div class="seccion">🗂️ ADMINISTRATIVO / SECRETARÍA</div>
+<a href="admin_turno.html" class="admin">🗂️ ADMINISTRATIVO - AGENDA + HECHOS <span class="badge" style="background:#FF8A00;color:#000">SECRETARÍA</span><small>Paciente, obra social, autorización, orden, fecha. No tocar precios.</small></a>
+<a href="lista_mensual.html" class="gris">📊 LISTA MENSUAL <small>Totales del mes por obra social.</small></a>
+<div class="seccion">👑 DUEÑO / DIRECCIÓN - Solo vos y Díaz Basanta</div>
+<a href="estadisticas.html" class="dueno">📊 ESTADÍSTICAS - DUEÑO <span class="badge" style="background:#00E676;color:#000">DÍAZ BASANTA</span><small>Sin nombres, solo números: por mes, por IOMA / OSDE / PARTICULAR, hechos, entregados. Lista HECHOS para imprimir / exportar.</small></a>
+<div style="background:#FEF3C7;color:#92400E;padding:10px;border-radius:10px;margin-top:18px;font-size:12px;text-align:center">Si ves "enviar" es el traductor de Chrome. Desactivalo o usá este índice con notranslate.<br><br><b>Regla:</b> Fito y Sabrina solo INFORMES. Seba y Mariela solo su botón de TÉCNICOS. Nadie más toca precios.</div>
+</div></body></html>
