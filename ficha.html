@@ -6,109 +6,72 @@ const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-g
 const app=initializeApp(cfg); const db=getFirestore(app);
 const BASE="https://familygameshow.github.io/turnos";
 let id=new URLSearchParams(location.search).get('id'); let datos=null; let ordenData='';
+const ESTADOS={'01 NUEVO':'01 NUEVO','02 CONFIRMADO':'02 CONFIRMADO','03 RECONFIRMADO':'03 RECONFIRMADO','04 ESTUDIO HECHO':'04 ESTUDIO HECHO','04-A A REHACER':'04-A A REHACER','05 FALTA PAPEL':'05 FALTA PAPEL','06 INFORMADO':'06 INFORMADO','07 SUPERVISADO':'07 SUPERVISADO','08 ENTREGADO':'08 ENTREGADO'};
 window.guardarFicha=async()=>{
-  if(!id) return alert('Falta ID en el link');
+  if(!id) return alert('Falta ID');
   try{
     document.getElementById('msg').innerText='⏳ Guardando...';
     let upd={
-      nombre_paciente:document.getElementById('nombre').value||'',
-      telefono:document.getElementById('telefono').value||'',
-      diagnostico:document.getElementById('diagnostico').value||'',
-      fecha:document.getElementById('fecha').value||'',
-      hora:document.getElementById('hora').value||'',
-      tipo_estudio:document.getElementById('tipo').value||'',
-      obra_social:document.getElementById('obra').value||'',
-      nro_afiliado:document.getElementById('afiliado').value||'',
-      dni:document.getElementById('dni').value||'',
-      domicilio:document.getElementById('domicilio').value||'',
-      localidad:document.getElementById('localidad').value||'',
-      fecha_nac:document.getElementById('fnac').value||'',
-      edad:document.getElementById('edad').value||'',
-      medicacion:document.getElementById('medicacion').value||'',
-      observaciones:document.getElementById('obs').value||'',
-      numero_ati:document.getElementById('numero_ati').value||'',
-      numero_estudio:document.getElementById('numero_ati').value||'',
-      numero_programa:document.getElementById('numero_ati').value||'',
-      informe_drive:document.getElementById('informe_drive').value||'',
-      trazado_drive:document.getElementById('informe_drive_trazado').value||'',
-      informe_texto:document.getElementById('informeTexto').value||'',
+      nombre_paciente:document.getElementById('nombre').value||'', telefono:document.getElementById('telefono').value||'', diagnostico:document.getElementById('diagnostico').value||'', fecha:document.getElementById('fecha').value||'', hora:document.getElementById('hora').value||'', tipo_estudio:document.getElementById('tipo').value||'', obra_social:document.getElementById('obra').value||'', nro_afiliado:document.getElementById('afiliado').value||'', dni:document.getElementById('dni').value||'', domicilio:document.getElementById('domicilio').value||'', localidad:document.getElementById('localidad').value||'', fecha_nac:document.getElementById('fnac').value||'', edad:document.getElementById('edad').value||'', medicacion:document.getElementById('medicacion').value||'', observaciones:document.getElementById('obs').value||'',
+      numero_ati:document.getElementById('numero_ati').value||'', numero_estudio:document.getElementById('numero_ati').value||'',
+      estado:document.getElementById('estadoSelect').value||'01 NUEVO',
+      quien_informa:document.getElementById('quienInforma').value||'FITO',
+      falta_papel:document.getElementById('faltaPapel').value||'',
+      informe_drive:document.getElementById('informe_drive').value||'', trazado_drive:document.getElementById('informe_drive_trazado').value||'', informe_texto:document.getElementById('informeTexto').value||'',
       es_domicilio:document.getElementById('tipo').value.includes('DOMICILIO')
     };
-    if(ordenData){ upd.orden_foto=ordenData; upd.orden_url=ordenData; upd.tiene_orden=true; }
-    await updateDoc(doc(db,"pacientes_senda",id),upd);
-    datos={...datos,...upd};
+    if(ordenData){ upd.orden_foto=ordenData; upd.orden_url=ordenData; }
+    await updateDoc(doc(db,"pacientes_senda",id),upd); datos={...datos,...upd};
     document.getElementById('msg').innerText='✅ Guardado - '+new Date().toLocaleTimeString();
-    alert('✅ Ficha guardada - ATI: '+(upd.numero_ati||'sin número'));
-  }catch(e){ document.getElementById('msg').innerText='❌ Error: '+e.message; alert('Error al guardar: '+e.message); console.log(e); }
+    document.getElementById('estadoTxt').innerText=upd.estado;
+    alert('✅ Guardado - '+upd.estado+' - Informa: '+upd.quien_informa);
+  }catch(e){ document.getElementById('msg').innerText='❌ '+e.message; alert(e.message); }
 };
-window.marcarParaInformar=async()=>{
-  try{ await guardarFicha(); await updateDoc(doc(db,"pacientes_senda",id),{estado:'PARA_INFORMAR'}); alert('✅ Pasó a PARA INFORMAR - Ya lo ven los informantes'); location.reload(); }
-  catch(e){ alert(e.message); }
+window.cambiarEstadoRapido=async(est)=>{
+  document.getElementById('estadoSelect').value=est;
+  await guardarFicha();
 };
 window.guardarInforme=async()=>{
-  let linkDrive=document.getElementById('informe_drive').value.trim();
-  let linkTrazado=document.getElementById('informe_drive_trazado').value.trim();
-  if(!linkDrive && !linkTrazado) return alert('Primero pegá el link de Drive del informe o de los trazados');
-  try{
-    await updateDoc(doc(db,"pacientes_senda",id),{informe_drive:linkDrive, trazado_drive:linkTrazado, informe_texto:document.getElementById('informeTexto').value||'', estado:'INFORMADO', fecha_informado:new Date().toISOString()});
-    alert('✅ Informe guardado con link de Drive - Pasó a INFORMADO, ahora lo supervisás vos');
-    location.reload();
-  }catch(e){ alert('Error: '+e.message); }
+  let linkDrive=document.getElementById('informe_drive').value.trim(); let linkTrazado=document.getElementById('informe_drive_trazado').value.trim();
+  if(!linkDrive && !linkTrazado) return alert('Primero pegá el link de Drive');
+  await updateDoc(doc(db,"pacientes_senda",id),{informe_drive:linkDrive, trazado_drive:linkTrazado, informe_texto:document.getElementById('informeTexto').value||'', estado:'06 INFORMADO', fecha_informado:new Date().toISOString()});
+  alert('✅ Pasó a 06 INFORMADO'); location.reload();
 };
 window.enviarInformePaciente=async()=>{
-  try{
-    if(!datos) return alert('No cargó');
-    let linkDrive=document.getElementById('informe_drive').value.trim()||datos.informe_drive||'';
-    let linkTrazado=document.getElementById('informe_drive_trazado').value.trim()||datos.trazado_drive||'';
-    await updateDoc(doc(db,"pacientes_senda",id),{informe_drive:linkDrive, trazado_drive:linkTrazado, estado:'TERMINADO', fecha_terminado:new Date().toISOString()});
-    let linkInforme = linkDrive || `${BASE}/informe_pdf.html?id=${id}`;
-    let texto=`📄 INFORME LISTO - SENDA\n\nHola ${document.getElementById('nombre').value}, ya está tu informe:\n🧪 ${document.getElementById('tipo').value} - ${document.getElementById('fecha').value}\n🔢 N° Estudio / ATI: ${document.getElementById('numero_ati').value}\n\n📄 Descargalo e imprimilo acá:\n${linkInforme}\n${linkTrazado?'\n📈 Trazados:\n'+linkTrazado+'\n':''}\nCualquier duda escribinos. Gracias!`;
-    let tel=(document.getElementById('telefono').value||'').replace(/\D/g,''); if(tel.length===10) tel='549'+tel; if(tel.length===12&&tel.startsWith('54')) tel='549'+tel.slice(2);
-    if(tel) window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`,'_blank');
-    alert('✅ Pasó a TERMINADO y se abrió WhatsApp con el link de Drive');
-  }catch(e){ alert(e.message); }
+  let linkDrive=document.getElementById('informe_drive').value.trim()||(datos&&datos.informe_drive)||'';
+  let linkTrazado=document.getElementById('informe_drive_trazado').value.trim()||(datos&&datos.trazado_drive)||'';
+  await updateDoc(doc(db,"pacientes_senda",id),{informe_drive:linkDrive, trazado_drive:linkTrazado, estado:'08 ENTREGADO', fecha_terminado:new Date().toISOString()});
+  let linkInforme = linkDrive || `${BASE}/informe_pdf.html?id=${id}`;
+  let texto=`📄 INFORME LISTO - SENDA\n\nHola ${document.getElementById('nombre').value}, ya está tu informe:\n🧪 ${document.getElementById('tipo').value} - ${document.getElementById('fecha').value}\n🔢 N° ATI: ${document.getElementById('numero_ati').value}\n\n📄 Descargalo e imprimilo acá:\n${linkInforme}\n${linkTrazado?'\n📈 Trazados:\n'+linkTrazado:''}\n\nGracias!`;
+  let tel=(document.getElementById('telefono').value||'').replace(/\D/g,''); if(tel.length===10) tel='549'+tel; if(tel.length===12&&tel.startsWith('54')) tel='549'+tel.slice(2);
+  if(tel) window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`,'_blank');
+  alert('✅ Pasó a 08 ENTREGADO');
 };
-window.abrirPDF=()=>{ if(id) window.open(`pdf_turno.html?id=${id}`,'_blank'); };
-window.abrirInformeLink=()=>{ let l=document.getElementById('informe_drive').value.trim(); if(l) window.open(l,'_blank'); else alert('Todavía no pegaste el link de Drive'); };
-window.leerOrden=(input)=>{
-  let f=input.files[0]; if(!f) return;
-  document.getElementById('msg').innerText='⏳ Comprimiendo orden...';
-  if(f.type.includes('pdf')){ let r=new FileReader(); r.onload=()=>{ ordenData=r.result; document.getElementById('msg').innerText='✅ Orden lista, apretá GUARDAR'; }; r.readAsDataURL(f); return; }
-  let img=new Image(); let url=URL.createObjectURL(f);
-  img.onload=()=>{ let c=document.createElement('canvas'); let max=1000; let w=img.width,h=img.height; if(w>max){ h=h*max/w; w=max; } c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h); ordenData=c.toDataURL('image/jpeg',0.7); document.getElementById('msg').innerText='✅ Orden lista, apretá GUARDAR'; URL.revokeObjectURL(url); };
-  img.src=url;
-};
+window.leerOrden=(input)=>{ let f=input.files[0]; if(!f) return; document.getElementById('msg').innerText='⏳ Comprimiendo orden...'; if(f.type.includes('pdf')){ let r=new FileReader(); r.onload=()=>{ ordenData=r.result; document.getElementById('msg').innerText='✅ Orden lista, apretá GUARDAR'; }; r.readAsDataURL(f); return; } let img=new Image(); let url=URL.createObjectURL(f); img.onload=()=>{ let c=document.createElement('canvas'); let max=1000; let w=img.width,h=img.height; if(w>max){ h=h*max/w; w=max; } c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h); ordenData=c.toDataURL('image/jpeg',0.7); document.getElementById('msg').innerText='✅ Orden lista, apretá GUARDAR'; URL.revokeObjectURL(url); }; img.src=url; };
 async function cargar(){
-  if(!id){ document.body.innerHTML='<p style="color:#fff;padding:20px">Falta ID</p>'; return; }
-  let s=await getDoc(doc(db,"pacientes_senda",id)); if(!s.exists()){ alert('No existe'); return; }
-  datos=s.data();
-  let set=(i,v)=>{ let el=document.getElementById(i); if(el) el.value=v||''; };
-  set('nombre',datos.nombre_paciente); set('telefono',datos.telefono); set('diagnostico',datos.diagnostico); set('fecha',datos.fecha); set('hora',datos.hora); set('tipo',datos.tipo_estudio); set('obra',datos.obra_social); set('afiliado',datos.nro_afiliado); set('dni',datos.dni); set('domicilio',datos.domicilio); set('localidad',datos.localidad); set('fnac',datos.fecha_nac); set('edad',datos.edad); set('medicacion',datos.medicacion); set('obs',datos.observaciones); set('numero_ati',datos.numero_ati||datos.numero_estudio||datos.numero_programa); set('informeTexto',datos.informe_texto); set('informe_drive',datos.informe_drive); set('informe_drive_trazado',datos.trazado_drive);
-  document.getElementById('estadoTxt').innerText=datos.estado||'PENDIENTE';
-  document.getElementById('estadoTxt').className='est '+(datos.estado||'');
+  if(!id) return;
+  let s=await getDoc(doc(db,"pacientes_senda",id)); if(!s.exists()) return;
+  datos=s.data(); let set=(i,v)=>{ let el=document.getElementById(i); if(el) el.value=v||''; };
+  set('nombre',datos.nombre_paciente); set('telefono',datos.telefono); set('diagnostico',datos.diagnostico); set('fecha',datos.fecha); set('hora',datos.hora); set('tipo',datos.tipo_estudio); set('obra',datos.obra_social); set('afiliado',datos.nro_afiliado); set('dni',datos.dni); set('domicilio',datos.domicilio); set('localidad',datos.localidad); set('fnac',datos.fecha_nac); set('edad',datos.edad); set('medicacion',datos.medicacion); set('obs',datos.observaciones); set('numero_ati',datos.numero_ati||datos.numero_estudio); set('informeTexto',datos.informe_texto); set('informe_drive',datos.informe_drive); set('informe_drive_trazado',datos.trazado_drive); set('faltaPapel',datos.falta_papel);
+  // Mapeo de estados viejos a nuevos
+  let est=datos.estado||'01 NUEVO'; if(est==='PENDIENTE') est='01 NUEVO'; if(est==='CONFIRMADO') est='02 CONFIRMADO'; if(est==='PARA_INFORMAR') est='05 FALTA PAPEL'; if(est==='INFORMADO') est='06 INFORMADO'; if(est==='TERMINADO') est='08 ENTREGADO';
+  set('estadoSelect',est); set('quienInforma',datos.quien_informa||'FITO');
+  document.getElementById('estadoTxt').innerText=est;
   if(datos.orden_foto) document.getElementById('ordenImg').innerHTML=`<a href="${datos.orden_foto}" target="_blank"><img src="${datos.orden_foto}" style="width:100%;border-radius:12px"></a>`;
-  if(datos.informe_drive) document.getElementById('informeLinkActual').innerHTML=`<a href="${datos.informe_drive}" target="_blank">📄 Abrir informe en Drive que ya está guardado</a>`;
-  if(datos.trazado_drive) document.getElementById('trazadoLinkActual').innerHTML=`<a href="${datos.trazado_drive}" target="_blank">📈 Abrir trazados en Drive</a>`;
+  if(datos.informe_drive) document.getElementById('informeLinkActual').innerHTML=`<a href="${datos.informe_drive}" target="_blank">📄 Abrir informe en Drive</a>`;
 }
 cargar();
 </script>
-<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:480px;margin:0 auto}label{font-size:12px;color:#9FB3A8;display:block;margin:10px 0 4px;font-weight:700}input,textarea,select{width:100%;background:#111A16;color:#fff;border:2px solid #25332C;border-radius:12px;padding:12px}.btn{width:100%;background:#00E676;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btn2{width:100%;background:#FFD700;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btn3{width:100%;background:#25D366;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btnGris{width:100%;background:#25332C;color:#fff;border:0;padding:13px;border-radius:12px;font-weight:800;margin-top:8px;cursor:pointer}.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:10px 0}.est{padding:4px 10px;border-radius:20px;background:#333}.est.PARA_INFORMAR{background:#38BDF8;color:#000}.est.INFORMADO{background:#FFD700;color:#000}.est.TERMINADO{background:#00E676;color:#000}.est.CONFIRMADO{background:#4A1212;color:#fff}.ati{border:2px solid #FFD700!important;background:#3B2E00!important;font-size:18px;font-weight:900;text-align:center}.drive{border:2px solid #38BDF8!important;background:#0A1A2E!important}</style></head><body><div class="box">
-<h2>📝 Ficha Técnica</h2><p>Estado: <b id="estadoTxt">...</b> <span id="msg" style="font-size:12px;color:#00E676"></span></p>
-<div class="card" style="border-color:#FFD700"><label>🔢 NÚMERO DE ESTUDIO / ATI / PROGRAMA</label><input id="numero_ati" class="ati" placeholder="Ej: 4582"><p style="font-size:12px;color:#9FB3A8">Este número es el que ven los informantes para saber cuál informar.</p></div>
-<div class="card">
-<label>Nombre</label><input id="nombre"><label>Celular</label><input id="telefono"><label>Diagnóstico / Motivo</label><input id="diagnostico"><label>Fecha</label><input id="fecha" type="date"><label>Hora</label><input id="hora"><label>Tipo estudio</label><input id="tipo"><label>Obra social</label><input id="obra"><label>N° Afiliado</label><input id="afiliado"><label>DNI</label><input id="dni"><label>Domicilio</label><input id="domicilio"><label>Localidad</label><input id="localidad"><label>F. Nacimiento</label><input id="fnac" type="date"><label>Edad</label><input id="edad"><label>Medicación</label><input id="medicacion"><label>Observaciones</label><textarea id="obs" rows="3"></textarea>
-<label>Orden médica</label><input type="file" accept="image/*,.pdf" onchange="leerOrden(this)"><div id="ordenImg"></div>
+<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:480px;margin:0 auto}label{font-size:12px;color:#9FB3A8;display:block;margin:10px 0 4px;font-weight:700}input,textarea,select{width:100%;background:#111A16;color:#fff;border:2px solid #25332C;border-radius:12px;padding:12px}.btn{width:100%;background:#00E676;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btn2{width:100%;background:#FFD700;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btn3{width:100%;background:#25D366;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btnGris{width:100%;background:#25332C;color:#fff;border:0;padding:13px;border-radius:12px;font-weight:800;margin-top:8px;cursor:pointer}.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:10px 0}.ati{border:2px solid #FFD700!important;background:#3B2E00!important;font-size:18px;font-weight:900;text-align:center}.drive{border:2px solid #38BDF8!important;background:#0A1A2E!important}.chip{display:inline-block;padding:6px 10px;border-radius:20px;font-size:11px;font-weight:900;margin:3px;cursor:pointer;border:0}</style></head><body><div class="box">
+<h2>📝 Ficha Técnica</h2><p>Estado actual: <b id="estadoTxt">...</b> <span id="msg" style="font-size:12px;color:#00E676"></span></p>
+<div class="card" style="border-color:#FFD700"><label>📌 ESTADO</label><select id="estadoSelect"><option>01 NUEVO</option><option>02 CONFIRMADO</option><option>03 RECONFIRMADO</option><option>04 ESTUDIO HECHO</option><option>04-A A REHACER</option><option>05 FALTA PAPEL</option><option>06 INFORMADO</option><option>07 SUPERVISADO</option><option>08 ENTREGADO</option></select>
+<div style="margin-top:8px"><button class="chip" style="background:#38BDF8" onclick="cambiarEstadoRapido('03 RECONFIRMADO')">03 RECONFIRMADO</button><button class="chip" style="background:#00E676" onclick="cambiarEstadoRapido('04 ESTUDIO HECHO')">04 HECHO</button><button class="chip" style="background:#EF4444;color:#fff" onclick="cambiarEstadoRapido('04-A A REHACER')">04-A REHACER</button><button class="chip" style="background:#FF8A00" onclick="cambiarEstadoRapido('05 FALTA PAPEL')">05 FALTA PAPEL</button></div>
+<label>👨‍⚕️ ¿QUIÉN INFORMA?</label><select id="quienInforma" style="border:2px solid #FFD700"><option value="FITO">FITO - Neurológico / EEG</option><option value="SABRINA">SABRINA - Respiratorio</option><option value="FITO Y SABRINA">FITO Y SABRINA - Los dos</option></select>
+<label>⚠️ ¿QUÉ PAPEL FALTA? (si es 05)</label><input id="faltaPapel" placeholder="Ej: Falta autorización IOMA / Falta orden">
 </div>
+<div class="card" style="border-color:#FFD700"><label>🔢 N° ESTUDIO / ATI</label><input id="numero_ati" class="ati" placeholder="Ej: 4582"></div>
+<div class="card"><label>Nombre</label><input id="nombre"><label>Celular</label><input id="telefono"><label>Diagnóstico</label><input id="diagnostico"><label>Fecha</label><input id="fecha" type="date"><label>Hora</label><input id="hora"><label>Tipo estudio</label><input id="tipo"><label>Obra social</label><input id="obra"><label>N° Afiliado</label><input id="afiliado"><label>DNI</label><input id="dni"><label>Domicilio</label><input id="domicilio"><label>Localidad</label><input id="localidad"><label>F. Nacimiento</label><input id="fnac" type="date"><label>Edad</label><input id="edad"><label>Medicación</label><input id="medicacion"><label>Observaciones</label><textarea id="obs" rows="3"></textarea><label>Orden médica</label><input type="file" accept="image/*,.pdf" onchange="leerOrden(this)"><div id="ordenImg"></div></div>
 <button class="btn" onclick="guardarFicha()">💾 GUARDAR FICHA COMPLETA</button>
-<button class="btn2" onclick="marcarParaInformar()">📤 PASAR A PARA INFORMAR</button>
-<div class="card" style="border-color:#38BDF8"><h3>📄 INFORME - CON DRIVE</h3>
-<p style="font-size:12px;color:#9FB3A8">1. Subí el PDF a la carpeta <b>Informes SENDA</b> en Drive<br>2. Botón derecho > Compartir > Cualquiera con el enlace puede ver<br>3. Copiar enlace > Pegalo acá abajo</p>
-<label>Texto / Conclusión del informe</label><textarea id="informeTexto" rows="4" placeholder="Conclusión..."></textarea>
-<label>🔗 LINK DRIVE DEL INFORME - Pegá acá el link de Drive</label><input id="informe_drive" class="drive" placeholder="https://drive.google.com/file/d/..."><div id="informeLinkActual" style="font-size:13px;margin-top:6px"></div>
-<button class="btnGris" onclick="abrirInformeLink()">🔗 ABRIR LINK DE DRIVE PARA PROBAR SI ANDA</button>
-<label>🔗 LINK DRIVE DE TRAZADOS / TIFF</label><input id="informe_drive_trazado" class="drive" placeholder="https://drive.google.com/file/d/..."><div id="trazadoLinkActual" style="font-size:13px;margin-top:6px"></div>
-<button class="btn2" onclick="guardarInforme()">📤 SUBIR INFORME CON LINK DRIVE - PASA A INFORMADO</button>
-</div>
-<button class="btn3" onclick="enviarInformePaciente()">✅ SUPERVISÉ - MANDAR AL WHATSAPP DEL PACIENTE Y TERMINAR</button>
-<button class="btnGris" onclick="abrirPDF()">📄 VER PDF DEL TURNO</button>
+<div class="card" style="border-color:#38BDF8"><h3>📄 INFORME - DRIVE</h3><label>Conclusión</label><textarea id="informeTexto" rows="4"></textarea><label>🔗 LINK DRIVE INFORME</label><input id="informe_drive" class="drive" placeholder="https://drive.google.com/file/d/..."><div id="informeLinkActual"></div><label>🔗 LINK DRIVE TRAZADOS</label><input id="informe_drive_trazado" class="drive" placeholder="https://drive.google.com/file/d/..."><button class="btn2" onclick="guardarInforme()">📤 SUBIR INFORME - PASA A 06 INFORMADO</button></div>
+<button class="btn3" onclick="enviarInformePaciente()">✅ 07 SUPERVISADO - MANDAR AL PACIENTE Y PASAR A 08 ENTREGADO</button>
 </div></body></html>
