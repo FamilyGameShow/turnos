@@ -1,242 +1,105 @@
-<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Ficha SENDA - PSG NOC</title>
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ficha Técnica - SENDA</title>
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-const firebaseConfig={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
-const app=initializeApp(firebaseConfig);const db=getFirestore(app);
-let nro=new URLSearchParams(window.location.search).get('id');
-let CONFIG={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000,fee_eeg:10000,fee_basal:20000,fee_respi:40000,informa:20000};
-let OBRAS=[{nombre:'IOMA',cubreBase:'DIFERENCIAL',cubreDom:'NO'},{nombre:'OSPE',cubreBase:'TODO',cubreDom:'NO'},{nombre:'OSPRERA',cubreBase:'NADA',cubreDom:'NO'},{nombre:'OSDE',cubreBase:'TODO',cubreDom:'SI'},{nombre:'PARTICULAR',cubreBase:'NADA',cubreDom:'NO'}];
-function buscarOS(n){ let os=(n||'').toUpperCase(); return OBRAS.find(o=>os.includes(o.nombre)); }
-async function cargarConfigPlata(){
-  let snap=await getDoc(doc(db,"config_senda","precios"));
-  if(snap.exists()) CONFIG={...CONFIG, ...snap.data()};
-  let snapOS=await getDoc(doc(db,"config_senda","obras_sociales"));
-  if(snapOS.exists() && snapOS.data().lista) OBRAS=snapOS.data().lista;
-  if(!document.getElementById('plata_informa').value) document.getElementById('plata_informa').value=CONFIG.informa;
-  calcularPlata();
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {getFirestore,doc,getDoc,updateDoc} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
+const app=initializeApp(cfg); const db=getFirestore(app);
+const BASE="https://familygameshow.github.io/turnos";
+let id=new URLSearchParams(location.search).get('id'); let datos=null; let ordenData='', informeData='', trazadoData='';
+window.guardarFicha=async()=>{
+  if(!id) return alert('Falta ID en el link');
+  try{
+    document.getElementById('msg').innerText='⏳ Guardando...';
+    let upd={
+      nombre_paciente:document.getElementById('nombre').value||'',
+      telefono:document.getElementById('telefono').value||'',
+      diagnostico:document.getElementById('diagnostico').value||'',
+      fecha:document.getElementById('fecha').value||'',
+      hora:document.getElementById('hora').value||'',
+      tipo_estudio:document.getElementById('tipo').value||'',
+      obra_social:document.getElementById('obra').value||'',
+      nro_afiliado:document.getElementById('afiliado').value||'',
+      dni:document.getElementById('dni').value||'',
+      domicilio:document.getElementById('domicilio').value||'',
+      localidad:document.getElementById('localidad').value||'',
+      fecha_nac:document.getElementById('fnac').value||'',
+      edad:document.getElementById('edad').value||'',
+      medicacion:document.getElementById('medicacion').value||'',
+      observaciones:document.getElementById('obs').value||'',
+      numero_ati:document.getElementById('numero_ati').value||'',
+      numero_estudio:document.getElementById('numero_ati').value||'',
+      numero_programa:document.getElementById('numero_ati').value||'',
+      es_domicilio:document.getElementById('tipo').value.includes('DOMICILIO')
+    };
+    if(ordenData){ upd.orden_foto=ordenData; upd.orden_url=ordenData; upd.tiene_orden=true; }
+    await updateDoc(doc(db,"pacientes_senda",id),upd);
+    datos={...datos,...upd};
+    document.getElementById('msg').innerText='✅ Guardado - '+new Date().toLocaleTimeString();
+    alert('✅ Ficha guardada - Número ATI: '+(upd.numero_ati||'sin número'));
+  }catch(e){ document.getElementById('msg').innerText='❌ Error: '+e.message; alert('Error al guardar: '+e.message); console.log(e); }
+};
+window.marcarParaInformar=async()=>{
+  try{ await guardarFicha(); await updateDoc(doc(db,"pacientes_senda",id),{estado:'PARA_INFORMAR'}); alert('✅ Pasó a PARA INFORMAR - Ya lo ven los informantes'); location.reload(); }
+  catch(e){ alert(e.message); }
+};
+window.enviarInformePaciente=async()=>{
+  try{
+    if(!datos) return alert('No cargó');
+    await updateDoc(doc(db,"pacientes_senda",id),{estado:'TERMINADO', fecha_terminado:new Date().toISOString()});
+    let texto=`📄 INFORME LISTO - SENDA\n\nHola ${datos.nombre_paciente}, ya está tu informe:\n🧪 ${datos.tipo_estudio||''} - ${datos.fecha||''}\n🔢 N° Estudio / ATI: ${datos.numero_ati||''}\n\n${datos.informe_url?'📄 Informe: '+datos.informe_url:''}\n\nCualquier duda escribinos. Gracias!`;
+    let tel=(datos.telefono||'').replace(/\D/g,''); if(tel.length===10) tel='549'+tel; if(tel.length===12&&tel.startsWith('54')) tel='549'+tel.slice(2);
+    if(tel) window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`,'_blank');
+    alert('✅ Pasó a TERMINADO y se abrió WhatsApp');
+  }catch(e){ alert(e.message); }
+};
+window.abrirPDF=()=>{ if(id) window.open(`pdf_turno.html?id=${id}`,'_blank'); };
+window.leerArchivo=(input,tipo)=>{
+  let f=input.files[0]; if(!f) return;
+  document.getElementById('msg').innerText='⏳ Comprimiendo archivo...';
+  if(f.type.includes('pdf')){ let r=new FileReader(); r.onload=()=>{ if(tipo==='orden') ordenData=r.result; if(tipo==='informe') informeData=r.result; if(tipo==='trazado') trazadoData=r.result; document.getElementById('msg').innerText='✅ Archivo listo, apretá GUARDAR'; }; r.readAsDataURL(f); return; }
+  let img=new Image(); let url=URL.createObjectURL(f);
+  img.onload=()=>{ let c=document.createElement('canvas'); let max=1000; let w=img.width,h=img.height; if(w>max){ h=h*max/w; w=max; } c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h); let d=c.toDataURL('image/jpeg',0.7); if(tipo==='orden') ordenData=d; if(tipo==='informe') informeData=d; if(tipo==='trazado') trazadoData=d; document.getElementById('msg').innerText='✅ Archivo listo, apretá GUARDAR'; URL.revokeObjectURL(url); };
+  img.src=url;
+};
+window.guardarInforme=async()=>{
+  if(!informeData && !trazadoData) return alert('Primero subí el informe o el trazado');
+  try{
+    let upd={}; if(informeData){ upd.informe_url=informeData; upd.informe_foto=informeData; } if(trazadoData){ upd.trazado_url=trazadoData; upd.trazado_foto=trazadoData; }
+    upd.estado='INFORMADO'; upd.fecha_informado=new Date().toISOString(); upd.informe_texto=document.getElementById('informeTexto').value||'';
+    await updateDoc(doc(db,"pacientes_senda",id),upd);
+    alert('✅ Informe subido - Pasó a INFORMADO, ahora lo supervisás vos');
+    location.reload();
+  }catch(e){ alert('Error: '+e.message); }
+};
+async function cargar(){
+  if(!id){ document.body.innerHTML='<p style="color:#fff;padding:20px">Falta ID</p>'; return; }
+  let s=await getDoc(doc(db,"pacientes_senda",id)); if(!s.exists()){ alert('No existe'); return; }
+  datos=s.data();
+  let set=(i,v)=>{ let el=document.getElementById(i); if(el) el.value=v||''; };
+  set('nombre',datos.nombre_paciente); set('telefono',datos.telefono); set('diagnostico',datos.diagnostico); set('fecha',datos.fecha); set('hora',datos.hora); set('tipo',datos.tipo_estudio); set('obra',datos.obra_social); set('afiliado',datos.nro_afiliado); set('dni',datos.dni); set('domicilio',datos.domicilio); set('localidad',datos.localidad); set('fnac',datos.fecha_nac); set('edad',datos.edad); set('medicacion',datos.medicacion); set('obs',datos.observaciones); set('numero_ati',datos.numero_ati||datos.numero_estudio||datos.numero_programa); set('informeTexto',datos.informe_texto);
+  document.getElementById('estadoTxt').innerText=datos.estado||'PENDIENTE';
+  document.getElementById('estadoTxt').className='est '+(datos.estado||'');
+  if(datos.orden_foto) document.getElementById('ordenImg').innerHTML=`<a href="${datos.orden_foto}" target="_blank"><img src="${datos.orden_foto}" style="width:100%;border-radius:12px"></a>`;
+  if(datos.informe_url) document.getElementById('informeImg').innerHTML=`<a href="${datos.informe_url}" target="_blank">📄 Ver informe subido</a>`;
+  if(datos.trazado_url) document.getElementById('trazadoImg').innerHTML=`<a href="${datos.trazado_url}" target="_blank"><img src="${datos.trazado_url}" style="width:100%;border-radius:12px"></a>`;
 }
-window.addEventListener('DOMContentLoaded',async()=>{
- if(!nro){document.getElementById('lblNro').innerText='NUEVO';cargarConfigPlata();return;}
- document.getElementById('lblNro').innerText=nro;
- let snap=await getDoc(doc(db,"pacientes_senda",nro));
- if(snap.exists()){let d=snap.data();for(let k in d){let el=document.getElementById(k);if(el){if(el.type==='checkbox'){el.checked=d[k]; if(el.checked) el.closest('.check')?.classList.add('on');}else el.value=d[k]||'';}}}
- cargarConfigPlata();
-});
-window.guardar=async()=>{
- let data={};document.querySelectorAll('[id]').forEach(el=>{if(el.type==='checkbox')data[el.id]=el.checked;else if(el.id && el.tagName!=='BUTTON' && el.tagName!=='DIV' && el.tagName!=='SPAN')data[el.id]=el.value;});
- let id=document.getElementById('nro_estudio').value||nro||Date.now().toString().slice(-6);
- data.estado=document.getElementById('estado').value;data.ultima=new Date().toISOString();
- await setDoc(doc(db,"pacientes_senda",id),data,{merge:true});
- alert('Ficha guardada '+id+' Estado:'+data.estado);
-};
-window.tab=(t)=>{
-  document.querySelectorAll('.tab').forEach(x=>x.style.display='none');
-  document.getElementById('tab_'+t).style.display='block';
-  document.querySelectorAll('.bt').forEach(b=>b.classList.remove('ac'));
-  document.getElementById('bt_'+t).classList.add('ac');
-  document.getElementById('barra').style.width = t==='datos'?'25%':t==='tec'?'50%':t==='plata'?'75%':'100%';
-  window.scrollTo(0,0);
-};
-window.toggleCheck=(el)=>{ el.classList.toggle('on', el.querySelector('input').checked); };
-window.calcularPlata=()=>{
-  let tipo=document.getElementById('tipo_estudio').value;
-  let os=(document.getElementById('obra_social').value||'').toUpperCase();
-  let lugar=document.getElementById('lugar').value;
-  let tecnico=document.getElementById('tecnico').value;
-  let esIOMA=os.includes('IOMA');
-  let esEEG=tipo.includes('EEG');
-  let esResp=tipo.includes('APNEAS')||tipo.includes('RESP')||tipo.includes('6HS')||tipo.includes('POLI');
-  let esExtraSeba=document.getElementById('chk_extra_seba')?.checked;
-  let esQuedateMariel=document.getElementById('chk_quedate_mariel')?.checked;
-  if(esEEG && lugar==='DOMICILIO'){ alert('⚠️ EEG NO se hace a domicilio.'); document.getElementById('lugar').value='SENDA'; lugar='SENDA'; }
-  if(esEEG && os && !os.includes('PARTICULAR') && os!==''){ alert('⚠️ EEG SOLO PARTICULAR, no por obra social.'); document.getElementById('obra_social').value='PARTICULAR'; os='PARTICULAR'; esIOMA=false; }
-  let esParticular=os.includes('PARTICULAR')||os===''||os.includes('SIN');
-  let extraDom=(lugar==='DOMICILIO')?(esResp?CONFIG.dom_respi:CONFIG.dom_basal):0;
-  // FEE = lo que cobras vos por hacer el estudio. En domicilio NO hay fee, cobras domicilio.
-  let tecnicoFee=(lugar==='DOMICILIO')?0:(esEEG?CONFIG.fee_eeg:esResp?CONFIG.fee_respi:CONFIG.fee_basal);
-  let informaFee=Number(document.getElementById('plata_informa').value||CONFIG.informa);
-  let marielFee=(tecnico==='MARIEL')?tecnicoFee:0;
-  let basePaciente=0, baseDiazTxt='', diazQueda=null, sebaQueda=0, cuenta='';
-  if(esParticular){
-    basePaciente=esEEG?CONFIG.eeg:esResp?CONFIG.respi:CONFIG.basal;
-    if(esQuedateMariel){ diazQueda=0; sebaQueda=extraDom; document.getElementById('plata_mariel').value=basePaciente+extraDom; cuenta=`⭐ QUEDATE MARIEL: Mariel $${(basePaciente+extraDom).toLocaleString()} adelanto. Díaz 0.`; baseDiazTxt='0 - Desviado'; }
-    else if(esExtraSeba){ diazQueda=0; sebaQueda=basePaciente+extraDom-marielFee-informaFee; document.getElementById('plata_mariel').value=marielFee; cuenta=`⭐ EXTRA SEBA: Base $${basePaciente.toLocaleString()} desviada a Seba. Díaz 0.`; baseDiazTxt='0 - Desviado'; }
-    else {
-      document.getElementById('plata_mariel').value=marielFee;
-      diazQueda=basePaciente-tecnicoFee-informaFee;
-      sebaQueda=(lugar==='DOMICILIO'?extraDom:tecnicoFee);
-      cuenta=lugar==='DOMICILIO'?`Particular domicilio: Tenés $${basePaciente.toLocaleString()} de Díaz en mano, van a CUENTA EN DESCUENTO. Vos domicilio $${extraDom.toLocaleString()}. Díaz queda $${diazQueda.toLocaleString()}`:`Particular SENDA: Tenés $${basePaciente.toLocaleString()} de Díaz. Le descontás fee $${tecnicoFee.toLocaleString()} + informa $${informaFee.toLocaleString()}. Le das $${diazQueda.toLocaleString()}. Vos fee $${sebaQueda.toLocaleString()}`;
-      baseDiazTxt='$'+basePaciente.toLocaleString();
-    }
-  } else {
-    document.getElementById('plata_mariel').value=marielFee;
-    let regla=buscarOS(os);
-    let pagaPaciente=null;
-    if(esIOMA) pagaPaciente=CONFIG.ioma+extraDom;
-    else if(regla && regla.cubreBase==='TODO' && regla.cubreDom==='SI') pagaPaciente=0;
-    else if(regla && regla.cubreBase==='TODO') pagaPaciente=extraDom;
-    else if(regla && regla.cubreBase==='NADA') { pagaPaciente=null; }
-    else pagaPaciente=null;
-    if(pagaPaciente===null){ cuenta='A CONFIRMAR SEGÚN OS - Llená ficha y te mandamos costos. Base Díaz: XXX'; basePaciente=0; baseDiazTxt='XXX - Lo paga la OS, no se sabe'; sebaQueda=extraDom; }
-    else {
-      basePaciente=pagaPaciente; baseDiazTxt='XXX - Lo paga la OS, no se sabe';
-      if(lugar==='DOMICILIO'){ sebaQueda=extraDom; diazQueda=null; cuenta=esIOMA?`IOMA domicilio: Paciente $${pagaPaciente.toLocaleString()} (15k + domicilio). Vos domicilio $${extraDom.toLocaleString()}. Díaz gana XXX (lo paga IOMA, no se pone).`:`OS domicilio: Paciente $${pagaPaciente.toLocaleString()}. Vos domicilio $${extraDom.toLocaleString()}. Díaz gana XXX.`; }
-      else { sebaQueda=tecnicoFee; diazQueda=null; cuenta=esIOMA?`IOMA SENDA: Tenés $${CONFIG.ioma.toLocaleString()} de Díaz (adelanto). Vos fee $${tecnicoFee.toLocaleString()}. Díaz te debe $${(tecnicoFee-CONFIG.ioma).toLocaleString()}. Lo que IOMA le pague a Díaz es XXX, no se pone.`:`OS SENDA: Paciente $${pagaPaciente.toLocaleString()}. Vos fee $${tecnicoFee.toLocaleString()} te lo paga Díaz. Lo que la OS le pague a Díaz es XXX.`; }
-    }
-  }
-  document.getElementById('plata_total').value=basePaciente;
-  document.getElementById('plata_base').value=basePaciente;
-  document.getElementById('plata_base_diaz').value=baseDiazTxt;
-  document.getElementById('plata_extra_domicilio').value=extraDom;
-  document.getElementById('plata_diferencial').value=esIOMA?CONFIG.ioma:0;
-  document.getElementById('plata_tecnico_fee').value=tecnicoFee;
-  document.getElementById('tecnico_nombre').value=tecnico;
-  document.getElementById('plata_diaz').value=diazQueda!==null?diazQueda:'XXX';
-  document.getElementById('plata_seba').value=sebaQueda;
-  document.getElementById('plata_cuenta_diaz_seba').value=cuenta;
-  document.getElementById('nota_plata').value=cuenta;
-  let av=document.getElementById('avisoPlata'); if(av) av.innerText=cuenta;
-};
-window.addEventListener('DOMContentLoaded',()=>{
-  ['tipo_estudio','obra_social','lugar','tecnico','informa','plata_efectivo','plata_diaz','plata_informa'].forEach(id=>{
-    let el=document.getElementById(id); if(el) el.addEventListener('change', calcularPlata);
-  });
-});
+cargar();
 </script>
-<style>
-*{box-sizing:border-box;font-family:system-ui,sans-serif}body{background:#0B0F0D;color:#fff;padding:0;margin:0}
-.box{max-width:460px;margin:0 auto;background:#0B0F0D;min-height:100dvh;padding:16px 16px 100px}
-.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center;margin-bottom:12px}
-.logo{width:48px;height:48px;background:#00C853;color:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;flex-shrink:0}
-.top b{font-size:17px}.top span{font-size:12px;color:#9FB3A8;display:block}
-.barraWrap{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:12px 0 16px}
-.barraWrap i{display:block;height:100%;background:#00E676;transition:width .3s;width:25%}
-.tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
-.bt{flex:1;min-width:78px;padding:11px 6px;border-radius:12px;border:2px solid #25332C;background:#151F1B;color:#B8C9C0;font-weight:800;font-size:11px;cursor:pointer;text-align:center}
-.bt.ac{background:#00E676;color:#000;border-color:#00E676}
-.tab{display:none}
-.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}
-.card h3{font-size:13px;letter-spacing:1.5px;color:#00E676;margin:0 0 12px}
-label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700;letter-spacing:.5px}
-input,select{width:100%;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;padding:14px;font-size:15px;outline:none}
-input:focus,select:focus{border-color:#00E676;background:#0A2E1F}
-.fila{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.check{display:flex;align-items:center;gap:10px;background:#0B0F0D;border:2px solid #25332C;border-radius:14px;padding:13px;margin:6px 0;cursor:pointer;font-size:14px;font-weight:700}
-.check input{width:22px;height:22px;accent-color:#00E676;margin:0}
-.check.on{border-color:#00E676;background:#0A2E1F}
-.seccion-titulo{background:#1E3A8A;color:#93C5FD;text-align:center;font-weight:900;padding:10px;border-radius:12px;font-size:13px;margin:14px 0 6px}
-.seccion-roja{background:#DC2626;color:#fff;text-align:center;font-weight:900;padding:10px;border-radius:12px;font-size:12px;margin-bottom:10px}
-.sv{width:100%;background:#00E676;color:#000;border:none;padding:17px;border-radius:16px;font-weight:900;margin-top:14px;cursor:pointer;font-size:16px;box-shadow:0 6px 20px rgba(0,230,118,.35)}
-.links{text-align:center;margin-top:14px;font-size:13px}
-.links a{color:#00E676;text-decoration:none}
-.aviso{background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;font-size:13px;margin-top:8px}
-</style></head><body><div class="box">
-<div class="top"><div class="logo">S</div><div><b>FICHA SENDA - N° <span id="lblNro"></span></b><span>PSG NOC • La Plata</span></div></div>
-<div class="barraWrap"><i id="barra"></i></div>
-<div class="tabs">
-<button id="bt_datos" class="bt ac" onclick="tab('datos')">1. DATOS<br>PACIENTE</button>
-<button id="bt_tec" class="bt" onclick="tab('tec')">2. TÉCNICO<br>ESTUDIO</button>
-<button id="bt_plata" class="bt" onclick="tab('plata')">3. PLATA<br>SOLO VOS</button>
-<button id="bt_est" class="bt" onclick="tab('est')">4. ESTADO<br>INFORME</button>
+<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:480px;margin:0 auto}label{font-size:12px;color:#9FB3A8;display:block;margin:10px 0 4px;font-weight:700}input,textarea,select{width:100%;background:#111A16;color:#fff;border:2px solid #25332C;border-radius:12px;padding:12px}.btn{width:100%;background:#00E676;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btn2{width:100%;background:#FFD700;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btn3{width:100%;background:#25D366;color:#000;border:0;padding:15px;border-radius:14px;font-weight:900;margin-top:10px;cursor:pointer}.btnGris{width:100%;background:#25332C;color:#fff;border:0;padding:13px;border-radius:12px;font-weight:800;margin-top:8px;cursor:pointer}.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:10px 0}.est{padding:4px 10px;border-radius:20px;background:#333}.est.PARA_INFORMAR{background:#38BDF8;color:#000}.est.INFORMADO{background:#FFD700;color:#000}.est.TERMINADO{background:#00E676;color:#000}.est.CONFIRMADO{background:#4A1212;color:#fff}.ati{border:2px solid #FFD700!important;background:#3B2E00!important;font-size:18px;font-weight:900;text-align:center}</style></head><body><div class="box">
+<h2>📝 Ficha Técnica</h2><p>Estado: <b id="estadoTxt">...</b> <span id="msg" style="font-size:12px;color:#00E676"></span></p>
+<div class="card" style="border-color:#FFD700"><label>🔢 NÚMERO DE ESTUDIO / ATI / PROGRAMA - ¡ESTE ES EL IMPORTANTE!</label><input id="numero_ati" class="ati" placeholder="Ej: 4582"><p style="font-size:12px;color:#9FB3A8">Este número es el que ven los informantes para saber cuál informar. Sin esto no saben cuál es.</p></div>
+<div class="card">
+<label>Nombre</label><input id="nombre"><label>Celular</label><input id="telefono"><label>Diagnóstico / Motivo</label><input id="diagnostico"><label>Fecha</label><input id="fecha" type="date"><label>Hora</label><input id="hora"><label>Tipo estudio</label><input id="tipo"><label>Obra social</label><input id="obra"><label>N° Afiliado</label><input id="afiliado"><label>DNI</label><input id="dni"><label>Domicilio</label><input id="domicilio"><label>Localidad</label><input id="localidad"><label>F. Nacimiento</label><input id="fnac" type="date"><label>Edad</label><input id="edad"><label>Medicación</label><input id="medicacion"><label>Observaciones</label><textarea id="obs" rows="3"></textarea>
+<label>Orden médica</label><input type="file" accept="image/*,.pdf" onchange="leerArchivo(this,'orden')"><div id="ordenImg"></div>
 </div>
-<div id="tab_datos" class="tab" style="display:block">
-<div class="card"><h3>👤 PACIENTE</h3>
-<label>APELLIDOS</label><input id="apellidos" placeholder="Ej: Pérez">
-<label>NOMBRES</label><input id="nombres" placeholder="Ej: Juan Carlos">
-<label>DNI</label><input id="dni" placeholder="Ej: 34.567.890">
+<button class="btn" onclick="guardarFicha()">💾 GUARDAR FICHA COMPLETA</button>
+<button class="btn2" onclick="marcarParaInformar()">📤 PASAR A PARA INFORMAR</button>
+<div class="card"><h3>📄 INFORME</h3>
+<label>Texto / Conclusión del informe</label><textarea id="informeTexto" rows="4" placeholder="Conclusión..."></textarea>
+<label>Subir informe (PDF / foto)</label><input type="file" accept="image/*,.pdf" onchange="leerArchivo(this,'informe')"><div id="informeImg"></div>
+<label>Subir trazados</label><input type="file" accept="image/*,.pdf" onchange="leerArchivo(this,'trazado')"><div id="trazadoImg"></div>
+<button class="btn2" onclick="guardarInforme()">📤 SUBIR INFORME - PASA A INFORMADO</button>
 </div>
-<div class="card"><h3>📋 ESTUDIO</h3>
-<div class="fila"><div><label>ESTUDIO</label><select id="tipo_estudio"><option>PSG NOC</option><option>EEG 1H</option><option>APNEAS 6HS</option><option>POLI DOM 6HS</option></select></div><div><label>N° ESTUDIO</label><input id="nro_estudio" placeholder="Ej: 1376"></div></div>
-<div class="fila"><div><label>FECHA</label><input id="fecha" type="date"></div><div><label>HORA</label><input id="hora" value="23:00"></div></div>
-<label>LUGAR</label><select id="lugar"><option>SENDA</option><option>DOMICILIO</option></select>
-</div>
-<div class="card"><h3>🏥 OBRA SOCIAL / CONTACTO</h3>
-<label>OBRA SOCIAL</label><input id="obra_social" value="IOMA">
-<label>N° AFILIADO</label><input id="nro_afiliado">
-<label>TELÉFONO</label><input id="telefono" placeholder="Ej: 221 123-4567">
-<div class="fila"><div><label>F. NACIMIENTO</label><input id="fecha_nac" type="date"></div><div><label>EDAD</label><input id="edad"></div></div>
-<label>LOCALIDAD</label><input id="localidad" placeholder="Ej: La Plata">
-<label>DOMICILIO</label><input id="domicilio">
-</div>
-<div class="card"><h3>🩺 MÉDICO</h3>
-<label>MÉDICO SOLICITANTE</label><input id="med_solicitante" value="DIAZ BASANTA">
-<label>DIAGNÓSTICO</label><input id="diagnostico" placeholder="Ej: Apnea, ronquidos">
-<label>MEDICACIÓN</label><input id="medicacion" placeholder="Ej: Enalapril a la noche">
-<label>TÉCNICO</label><select id="tecnico"><option>SEBASTIAN</option><option>MARIEL</option></select>
-<label>OBSERVACIONES</label><input id="observacion" placeholder="Algo que haya que saber">
-</div>
-<button class="sv" onclick="tab('tec')">Continuar a Técnico →</button>
-</div>
-<div id="tab_tec" class="tab">
-<div class="card"><h3>🛠️ ESTUDIO - TÉCNICO</h3>
-<label>COLABORACIÓN</label><select id="colaboracion"><option>BUENA</option><option>REGULAR</option><option>MALA</option><option>NO COLABORA</option></select>
-<label>MONTAJE</label><input id="montaje" value="PROTOCOLO 3">
-<div class="fila"><div><label>PORCIONES</label><input id="porciones" placeholder="22hs"></div><div><label>NOCHE</label><input id="noche" placeholder="LUNES NOCHE"></div></div>
-</div>
-<div class="card"><h3>✅ ¿QUÉ SE HIZO?</h3>
-<label class="check" onclick="toggleCheck(this)">URGENTE <input id="chk_urgente" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">EKG <input id="chk_ekg" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">F.A. <input id="chk_fa" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">OXIMETRÍA <input id="chk_oximetria" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">EMG <input id="chk_emg" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">EOG <input id="chk_eog" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">TÓRAX <input id="chk_torax" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">ABDOMEN <input id="chk_abdomen" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">RONQUIDOS <input id="chk_ronquidos" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">HIPERNEA <input id="chk_hipernea" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">PESO <input id="chk_peso" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">TALLA <input id="chk_talla" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">FOTO <input id="chk_foto" type="checkbox" onchange="toggleCheck(this.closest('.check'))"></label>
-<label class="check" onclick="toggleCheck(this)">MAIL <input id="chk_mail" type="checkbox" checked onchange="toggleCheck(this.closest('.check'))"></label>
-<label>INFORMA</label><select id="informa"><option>FITO</option><option>SABRINA</option></select>
-</div>
-<div class="card"><h3>👶 NIÑOS - SOLO SI ES NIÑO</h3>
-<div class="seccion-titulo">NIÑOS</div>
-<div class="fila"><div><label>EDAD GESTACIONAL</label><input id="edad_gestacional"></div><div><label>PARTO?</label><input id="parto"></div></div>
-<div class="fila"><div><label>PESO AL NACER</label><input id="peso_nacer"></div><div><label>TALLA AL NACER</label><input id="talla_nacer"></div></div>
-<label>OXÍGENO</label><input id="oxigeno">
-<div class="fila"><div><label>PESO ACTUAL</label><input id="peso_actual"></div><div><label>TALLA ACTUAL</label><input id="talla_actual"></div></div>
-</div>
-<button class="sv" onclick="guardar()">💾 GUARDAR Y SEGUIR → PLATA</button>
-<button class="sv" style="background:#25332C;color:#fff;box-shadow:none" onclick="tab('datos')">← Volver a Datos</button>
-</div>
-<div id="tab_plata" class="tab">
-<div class="seccion-roja">🔒 SOLO VISIBLE ADMIN - sbproducciones@gmail.com</div>
-<div class="aviso" id="avisoPlata">FEE = lo que cobrás vos por hacerlo. EEG 10k, Basal 20k, Respi 40k. En domicilio no hay fee, cobrás domicilio. Lo que la OS le paga a Díaz es XXX, no se pone.</div>
-<div class="card"><h3>💰 PLATA - Se calcula solo</h3>
-<label>TOTAL QUE PAGA EL PACIENTE</label><input id="plata_total" type="number" readonly>
-<label>BASE DÍAZ - Gana Díaz (XXX si es OS, no sabemos cuánto le paga la OS)</label><input id="plata_base_diaz" readonly>
-<div class="fila"><div><label>BASE - Lo que paga el paciente</label><input id="plata_base" type="number" readonly></div><div><label>EXTRA DOMICILIO - Es de SEBA</label><input id="plata_extra_domicilio" type="number" readonly></div></div>
-<label>DIFERENCIAL IOMA - Es de Díaz, vos lo tenés como adelanto</label><input id="plata_diferencial" type="number" readonly>
-<label>EFECTIVO / ADELANTO QUE COBRASTE VOS</label><input id="plata_efectivo" type="number" placeholder="0">
-<label>TIPO DE COBRO</label><select id="tipo_cobro"><option>EFECTIVO ADELANTO</option><option>TRANSFERENCIA</option><option>OS</option><option>DOMICILIO MIO</option></select>
-<label>FEE TÉCNICO - Lo que cobrás vos por hacerlo (en domicilio es 0)</label><input id="plata_tecnico_fee" type="number" readonly>
-<label class="check" onclick="toggleCheck(this)"><input id="chk_extra_seba" type="checkbox" onchange="calcularPlata();toggleCheck(this.closest('.check'))"> ⭐ ESTE PARTICULAR ME LO QUEDO YO - Extra para Seba</label>
-<label class="check" onclick="toggleCheck(this)"><input id="chk_quedate_mariel" type="checkbox" onchange="calcularPlata();toggleCheck(this.closest('.check'))"> ⭐ QUEDATE MARIEL - Adelanto de Mariel</label>
-</div>
-<div class="card"><h3>👥 REPARTO</h3>
-<div class="fila"><div><label>TÉCNICO</label><input id="tecnico_nombre" readonly></div><div><label>INFORMA - Fito / Sabrina - $20.000 por defecto</label><input id="plata_informa" type="number" value="20000"></div></div>
-<div class="fila"><div><label>MARIEL</label><input id="plata_mariel" type="number" readonly></div><div><label>DÍAZ - Dueño (XXX si es OS)</label><input id="plata_diaz" readonly></div></div>
-<div class="fila"><div><label>SEBA - Lo que te queda</label><input id="plata_seba" type="number" readonly></div><div><label>SALDO</label><input id="plata_saldo" readonly></div></div>
-<label>CUENTA DÍAZ - SEBA</label><input id="plata_cuenta_diaz_seba" readonly>
-<label>NOTA</label><input id="nota_plata">
-<button class="sv" style="background:#FFD700;color:#000" onclick="calcularPlata()">🔄 RECALCULAR PLATA</button>
-</div>
-<button class="sv" onclick="guardar()">💾 GUARDAR PLATA</button>
-<button class="sv" style="background:#25332C;color:#fff;box-shadow:none" onclick="tab('tec')">← Volver a Técnico</button>
-</div>
-<div id="tab_est" class="tab">
-<div class="card"><h3>📊 ESTADO / INFORME</h3>
-<label>ESTADO</label><select id="estado"><option>NUEVO</option><option>FALTA_PAPELES</option><option>A_INFORMAR</option><option>INFORMADO</option><option>FINALIZADO</option><option>PENDIENTE</option><option>CONFIRMADO</option><option>CANCELADO</option></select>
-<label>FALTA</label><select id="falta_papeles"><option>OK</option><option>FALTA AUTORIZACION</option><option>FALTA FIRMA</option><option>AFILIADO NO DISP</option></select>
-<label>N° ATI</label><input id="nro_ati" placeholder="Ej: 1376">
-<label>LINK ATI</label><input id="link_ati" placeholder="Pegá el link">
-<button class="sv" style="background:#3B82F6" onclick="window.open(document.getElementById('link_ati').value,'_blank')">🔗 ABRIR ATI</button>
-<label>INFORME URL</label><input id="informe_url" placeholder="Pegá el link del informe">
-</div>
-<button class="sv" style="background:#25D366" onclick="guardar()">💾 GUARDAR Y CAMBIAR ESTADO</button>
-</div>
-<button class="sv" onclick="guardar()">💾 GUARDAR FICHA COMPLETA</button>
-<div class="links"><a href="admin_auto.html">← Admin Auto</a> | <a href="lista_mensual.html">Lista Mensual →</a></div>
+<button class="btn3" onclick="enviarInformePaciente()">✅ SUPERVISÉ - MANDAR AL WHATSAPP DEL PACIENTE Y TERMINAR</button>
+<button class="btnGris" onclick="abrirPDF()">📄 VER PDF</button>
 </div></body></html>
