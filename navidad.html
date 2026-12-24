@@ -1,0 +1,461 @@
+<!DOCTYPE html><html lang="es" class="notranslate" translate="no"><head><meta charset="UTF-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1"><title>🎄 Nochebuena - Misiones Secretas</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {getFirestore,collection,doc,addDoc,updateDoc,onSnapshot,getDoc,setDoc,query,where} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
+const app=initializeApp(cfg); const db=getFirestore(app);
+
+// ===== MISIONES: texto, puntos =====
+const MISIONES=[
+["Hacer que alguien te pregunte '¿estás bien?'",10],
+["Decir el nombre de la persona que se sirve para tomar, cada vez que se sirve",10],
+["Brindar con alguien mirándolo a los ojos y decirle 'por vos'",10],
+["Hacer que alguien te pase la sal, aunque no la necesites",10],
+["Hacer que alguien te ofrezca comida sin que vos pidas",10],
+["Decir 'qué rico está esto' mirando a quien cocinó, 3 veces",10],
+["Hacer que alguien te pregunte la hora",10],
+["Aplaudir de la nada y que al menos uno aplauda con vos",10],
+["Hacer que alguien diga 'Feliz Navidad' antes del brindis",10],
+["Pedir que te saquen una foto con alguien",10],
+["Hacer que alguien te cuente qué le regalaron el año pasado",10],
+["Decir 'esto me hace acordar a...' y que alguien pregunte '¿a qué?'",10],
+["Cada vez que alguien se levanta, estornudar 3 veces",20],
+["Cuando alguien toma de un vaso, toser",20],
+["Ir al baño justo cuando alguien dice '¿me pasás...?'",20],
+["Repetir la última palabra de lo que dice la persona de tu izquierda, 3 veces",20],
+["Cada vez que alguien dice 'Navidad', tocarte la nariz",20],
+["Cuando suene un celular, decir 'es para mí' aunque no sea",20],
+["Imitar el gesto de alguien sin que se dé cuenta, 3 veces",20],
+["Hacer que alguien cambie de silla",20],
+["Lograr que alguien diga 'qué calor' o 'qué frío'",20],
+["Hacer que alguien hable del vitel toné, el pan dulce o la ensalada de fruta",20],
+["Que alguien se queje de los cuetes o de los mosquitos",20],
+["Hacer que alguien cante, tararee o silbe algo",20],
+["Decir una palabra en inglés y que alguien la repita",20],
+["Hacer que alguien te corrija algo que dijiste mal a propósito",20],
+["Cuando alguien se ría, reírte más fuerte que esa persona",20],
+["Hacer que dos personas brinden entre ellas",20],
+["Lograr que alguien mire el celular y diga la hora en voz alta",20],
+["Hacer que dos personas digan la misma palabra al mismo tiempo",40],
+["Lograr que alguien cuente una anécdota de una Navidad pasada",40],
+["Hacer que todos miren para el mismo lado a la vez",40],
+["Lograr que alguien se levante a buscar algo que no existe o no hace falta",40],
+["Hacer que alguien te dé un abrazo sin que vos lo pidas",40],
+["Lograr que la mesa entera se quede en silencio 3 segundos",40],
+["Hacer que alguien diga tu nombre 3 veces en una misma frase o seguida",40],
+["Lograr que alguien pruebe algo que no quería probar",40],
+["Hacer que alguien baile, aunque sea sentado, 5 segundos",40],
+["Lograr que dos personas se den la mano",40],
+["Hacer que alguien diga 'el año que viene...' y complete la frase",40],
+["Lograr que alguien confiese un deseo para el año que viene",40]
+];
+
+let sala=null, salaId=null, yo=null, yoId=null, jugadores=[], esHost=false;
+let ultimoSpinCobrado=localStorage.getItem('navidad_spin')||'';
+const params=new URLSearchParams(location.search);
+const salaParam=params.get('sala');
+
+function codigoRandom(){ return Math.random().toString(36).slice(2,6).toUpperCase(); }
+function mostrar(id){
+  ['pantallaInicio','pantallaHost','pantallaJugador'].forEach(x=>document.getElementById(x).style.display=x===id?'block':'none');
+}
+function cartonNuevo(){
+  let nums=new Set();
+  while(nums.size<15) nums.add(1+Math.floor(Math.random()*90));
+  return [...nums].sort((a,b)=>a-b);
+}
+async function misionNueva(){
+  let ref=doc(db,"navidad_salas",salaId);
+  let snap=await getDoc(ref);
+  let usadas=snap.exists()?(snap.data().misionesUsadas||[]):[];
+  let libres=MISIONES.map((m,i)=>i).filter(i=>!usadas.includes(i));
+  if(libres.length===0){ usadas=[]; libres=MISIONES.map((m,i)=>i); }
+  let idx=libres[Math.floor(Math.random()*libres.length)];
+  usadas.push(idx);
+  await updateDoc(ref,{misionesUsadas:usadas});
+  return {texto:MISIONES[idx][0],puntos:MISIONES[idx][1]};
+}
+
+window.crearPartida=async()=>{
+  esHost=true;
+  salaId=codigoRandom();
+  await setDoc(doc(db,"navidad_salas",salaId),{
+    codigo:salaId, modo:'misiones', misionesUsadas:[],
+    bingoNumeros:[], bingoGanador:'', ruletaNumero:null, ruletaColor:'', spinId:'', apostando:true,
+    creado:new Date().toISOString()
+  });
+  escucharSala();
+  mostrar('pantallaHost');
+  let link=location.origin+location.pathname+'?sala='+salaId;
+  document.getElementById('linkSala').textContent=link;
+  document.getElementById('qr').innerHTML='';
+  new QRCode(document.getElementById('qr'),{text:link,width:260,height:260,correctLevel:QRCode.CorrectLevel.M});
+  document.getElementById('codigoSala').textContent=salaId;
+};
+window.entrarComoJugadorHost=()=>{
+  // El host también juega desde otra pestaña o el celu
+  window.open(location.pathname+'?sala='+salaId,'_blank');
+};
+
+window.unirse=async()=>{
+  let nombre=document.getElementById('nombre').value.trim();
+  let codigo=(document.getElementById('codigo').value.trim()||salaParam||'').toUpperCase();
+  if(!nombre) return alert('Poné tu nombre');
+  if(!codigo) return alert('Poné el código de la sala');
+  let snap=await getDoc(doc(db,"navidad_salas",codigo));
+  if(!snap.exists()) return alert('No existe esa sala. Revisá el código.');
+  salaId=codigo;
+  let guardado=localStorage.getItem('navidad_'+salaId);
+  if(guardado){
+    let s=await getDoc(doc(db,"navidad_jugadores",guardado));
+    if(s.exists()){ yoId=guardado; escucharSala(); mostrar('pantallaJugador'); return; }
+  }
+  let m=await misionNueva();
+  let ref=await addDoc(collection(db,"navidad_jugadores"),{
+    sala:salaId, nombre:nombre, puntos:0, fichas:1000,
+    mision:m.texto, misionPuntos:m.puntos, misionesHechas:0,
+    carton:cartonNuevo(), apuesta:null, acusacion:null,
+    creado:new Date().toISOString()
+  });
+  yoId=ref.id;
+  localStorage.setItem('navidad_'+salaId,yoId);
+  escucharSala();
+  mostrar('pantallaJugador');
+};
+
+function escucharSala(){
+  onSnapshot(doc(db,"navidad_salas",salaId),s=>{
+    if(!s.exists()) return;
+    sala=s.data();
+    if(esHost) pintarHost();
+    if(yoId) pintarJugador();
+  });
+  onSnapshot(query(collection(db,"navidad_jugadores"),where("sala","==",salaId)),s=>{
+    jugadores=[];
+    s.forEach(d=>jugadores.push({id:d.id,...d.data()}));
+    jugadores.sort((a,b)=>(b.puntos||0)-(a.puntos||0));
+    yo=jugadores.find(j=>j.id===yoId)||yo;
+    if(esHost) pintarHost();
+    if(yoId){ pintarJugador(); revisarAcusacion(); cobrarRuleta(); }
+  });
+}
+
+// ===== HOST =====
+window.cambiarModo=async(modo)=>{
+  await updateDoc(doc(db,"navidad_salas",salaId),{modo:modo});
+};
+function pintarHost(){
+  if(!sala) return;
+  document.getElementById('modoActual').textContent=
+    sala.modo==='misiones'?'🎄 MISIONES SECRETAS':sala.modo==='ruleta'?'🎡 RULETA DE APUESTAS':'🎱 BINGO NAVIDEÑO';
+  document.getElementById('hostJugadores').innerHTML=
+    jugadores.length?jugadores.map((j,i)=>`<div class="fila"><span>${i===0?'👑':(i+1)+'.'} <b>${j.nombre}</b></span><span>⭐ ${j.puntos||0} pts &nbsp; 🎰 ${j.fichas||0} fichas</span></div>`).join('')
+    :'<p>Todavía no entró nadie. Que escaneen el QR.</p>';
+  document.getElementById('hostRuleta').style.display=sala.modo==='ruleta'?'block':'none';
+  document.getElementById('hostBingo').style.display=sala.modo==='bingo'?'block':'none';
+  if(sala.ruletaNumero!==null && sala.ruletaNumero!==undefined){
+    document.getElementById('ruletaResultado').innerHTML=
+      `<div class="bola ${sala.ruletaColor}">${sala.ruletaNumero}</div><p>${sala.ruletaColor==='rojo'?'🔴 ROJO':sala.ruletaColor==='negro'?'⚫ NEGRO':'🟢 CERO'}</p>`;
+  }
+  let nums=sala.bingoNumeros||[];
+  document.getElementById('bingoUltimo').textContent=nums.length?nums[nums.length-1]:'-';
+  document.getElementById('bingoSalieron').textContent=nums.length?nums.join(' - '):'Todavía no salió ninguno';
+  document.getElementById('bingoGanadorHost').innerHTML=sala.bingoGanador?`🏆 <b>¡BINGO DE ${sala.bingoGanador}!</b>`:'';
+}
+const ROJOS=[1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
+window.girarRuleta=async()=>{
+  let el=document.getElementById('ruletaResultado');
+  el.innerHTML='<div class="bola girando">🎡</div><p>Girando...</p>';
+  await updateDoc(doc(db,"navidad_salas",salaId),{apostando:false});
+  setTimeout(async()=>{
+    let n=Math.floor(Math.random()*37);
+    let color=n===0?'verde':ROJOS.includes(n)?'rojo':'negro';
+    await updateDoc(doc(db,"navidad_salas",salaId),{
+      ruletaNumero:n, ruletaColor:color, spinId:Date.now().toString(), apostando:true
+    });
+  },2500);
+};
+window.sacarBingo=async()=>{
+  let nums=[...(sala.bingoNumeros||[])];
+  if(nums.length>=90) return alert('Ya salieron todos');
+  let n;
+  do{ n=1+Math.floor(Math.random()*90); }while(nums.includes(n));
+  nums.push(n);
+  await updateDoc(doc(db,"navidad_salas",salaId),{bingoNumeros:nums});
+};
+window.reiniciarBingo=async()=>{
+  if(!confirm('¿Reiniciar el bingo? Se borran los números que salieron.')) return;
+  await updateDoc(doc(db,"navidad_salas",salaId),{bingoNumeros:[],bingoGanador:''});
+  for(let j of jugadores) await updateDoc(doc(db,"navidad_jugadores",j.id),{carton:cartonNuevo()});
+};
+
+// ===== JUGADOR =====
+function pintarJugador(){
+  if(!yo||!sala) return;
+  document.getElementById('miNombre').textContent=yo.nombre;
+  document.getElementById('misPuntos').textContent='⭐ '+(yo.puntos||0)+' pts';
+  document.getElementById('misFichas').textContent='🎰 '+(yo.fichas||0)+' fichas';
+  ['modoMisiones','modoRuleta','modoBingo'].forEach(x=>document.getElementById(x).style.display='none');
+  if(sala.modo==='misiones'){
+    document.getElementById('modoMisiones').style.display='block';
+    document.getElementById('miMision').textContent=yo.mision||'';
+    document.getElementById('miMisionPuntos').textContent='Vale '+(yo.misionPuntos||0)+' puntos';
+    document.getElementById('listaAcusar').innerHTML=
+      jugadores.filter(j=>j.id!==yoId).map(j=>`<button class="btn-gris" onclick="acusar('${j.id}','${j.nombre.replace(/'/g,'')}')">🕵️ Acusar a ${j.nombre}</button>`).join('');
+  }
+  if(sala.modo==='ruleta'){
+    document.getElementById('modoRuleta').style.display='block';
+    document.getElementById('ruletaEstado').innerHTML=
+      sala.apostando?'🎰 <b>Apostá ahora</b>':'🎡 Girando... no se puede apostar';
+    if(sala.ruletaNumero!==null && sala.ruletaNumero!==undefined){
+      document.getElementById('ruletaUltimo').innerHTML='Último número: <b>'+sala.ruletaNumero+'</b> '+(sala.ruletaColor==='rojo'?'🔴':sala.ruletaColor==='negro'?'⚫':'🟢');
+    }
+    document.getElementById('miApuesta').innerHTML=yo.apuesta?
+      `Tu apuesta: <b>${yo.apuesta.monto} fichas</b> al <b>${yo.apuesta.valor}</b>`:'Todavía no apostaste en esta ronda';
+  }
+  if(sala.modo==='bingo'){
+    document.getElementById('modoBingo').style.display='block';
+    let salieron=sala.bingoNumeros||[];
+    document.getElementById('bingoUltimoJug').textContent=salieron.length?salieron[salieron.length-1]:'-';
+    let carton=yo.carton||[];
+    document.getElementById('miCarton').innerHTML=carton.map(n=>
+      `<div class="num ${salieron.includes(n)?'marcado':''}">${n}</div>`).join('');
+    let faltan=carton.filter(n=>!salieron.includes(n)).length;
+    document.getElementById('bingoFaltan').textContent=faltan===0?'🏆 ¡CARTÓN COMPLETO! Tocá BINGO':'Te faltan '+faltan+' números';
+    document.getElementById('bingoGanadorJug').innerHTML=sala.bingoGanador?`🏆 Ganó <b>${sala.bingoGanador}</b>`:'';
+  }
+  document.getElementById('ranking').innerHTML=
+    jugadores.map((j,i)=>`<div class="fila"><span>${i===0?'👑':(i+1)+'.'} ${j.nombre}${j.id===yoId?' (vos)':''}</span><span>⭐ ${j.puntos||0}</span></div>`).join('');
+}
+window.loLogre=async()=>{
+  if(!confirm('¿Seguro que cumpliste tu misión?\n\n'+yo.mision)) return;
+  let m=await misionNueva();
+  await updateDoc(doc(db,"navidad_jugadores",yoId),{
+    puntos:(yo.puntos||0)+(yo.misionPuntos||0),
+    misionesHechas:(yo.misionesHechas||0)+1,
+    mision:m.texto, misionPuntos:m.puntos
+  });
+  alert('🎉 ¡+'+(yo.misionPuntos||0)+' puntos! Ya tenés misión nueva, no la muestres.');
+};
+window.cambiarMision=async()=>{
+  if(!confirm('¿Cambiar tu misión? Te cuesta 5 puntos.')) return;
+  let m=await misionNueva();
+  await updateDoc(doc(db,"navidad_jugadores",yoId),{
+    puntos:Math.max(0,(yo.puntos||0)-5), mision:m.texto, misionPuntos:m.puntos
+  });
+};
+window.acusar=async(id,nombre)=>{
+  let texto=prompt('🕵️ ¿Cuál creés que es la misión secreta de '+nombre+'?\nEscribila lo mejor que puedas:');
+  if(!texto) return;
+  await updateDoc(doc(db,"navidad_jugadores",id),{acusacion:{de:yo.nombre,deId:yoId,texto:texto}});
+  alert('Acusación enviada. '+nombre+' tiene que decir si acertaste. Sean honestos 😄');
+};
+let acusacionMostrada='';
+function revisarAcusacion(){
+  if(!yo||!yo.acusacion) return;
+  let clave=yo.acusacion.deId+yo.acusacion.texto;
+  if(clave===acusacionMostrada) return;
+  acusacionMostrada=clave;
+  setTimeout(async()=>{
+    let acerto=confirm('🕵️ ¡TE DESCUBRIERON!\n\n'+yo.acusacion.de+' dice que tu misión es:\n"'+yo.acusacion.texto+'"\n\nTu misión real era:\n"'+yo.mision+'"\n\n¿Acertó? OK = Sí, Cancelar = No');
+    if(acerto){
+      let acusador=jugadores.find(j=>j.id===yo.acusacion.deId);
+      if(acusador) await updateDoc(doc(db,"navidad_jugadores",acusador.id),{puntos:(acusador.puntos||0)+(yo.misionPuntos||0)});
+      let m=await misionNueva();
+      await updateDoc(doc(db,"navidad_jugadores",yoId),{acusacion:null,mision:m.texto,misionPuntos:m.puntos});
+      alert('Te robaron los puntos 😅 Ya tenés misión nueva.');
+    }else{
+      await updateDoc(doc(db,"navidad_jugadores",yoId),{acusacion:null,puntos:(yo.puntos||0)+5});
+      alert('¡No te descubrió! +5 puntos para vos.');
+    }
+    acusacionMostrada='';
+  },300);
+}
+
+// ===== RULETA =====
+window.apostar=async(valor)=>{
+  if(!sala.apostando) return alert('Ya está girando, esperá la próxima');
+  let monto=parseInt(document.getElementById('montoApuesta').value)||0;
+  if(monto<=0) return alert('Poné cuántas fichas apostás');
+  if(monto>(yo.fichas||0)) return alert('No tenés tantas fichas');
+  if(yo.apuesta && yo.apuesta.spinId===sala.spinId) return alert('Ya apostaste en esta ronda');
+  await updateDoc(doc(db,"navidad_jugadores",yoId),{
+    fichas:(yo.fichas||0)-monto,
+    apuesta:{valor:valor,monto:monto,spinId:sala.spinId||''}
+  });
+};
+async function cobrarRuleta(){
+  if(!yo||!sala||!sala.spinId||!yo.apuesta) return;
+  if(yo.apuesta.spinId===sala.spinId) return; // apostó para la próxima
+  if(ultimoSpinCobrado===sala.spinId) return;
+  ultimoSpinCobrado=sala.spinId;
+  localStorage.setItem('navidad_spin',sala.spinId);
+  let a=yo.apuesta, gano=0;
+  if(a.valor==='ROJO' && sala.ruletaColor==='rojo') gano=a.monto*2;
+  if(a.valor==='NEGRO' && sala.ruletaColor==='negro') gano=a.monto*2;
+  if(a.valor==='PAR' && sala.ruletaNumero!==0 && sala.ruletaNumero%2===0) gano=a.monto*2;
+  if(a.valor==='IMPAR' && sala.ruletaNumero%2===1) gano=a.monto*2;
+  if(String(sala.ruletaNumero)===a.valor) gano=a.monto*36;
+  await updateDoc(doc(db,"navidad_jugadores",yoId),{
+    fichas:(yo.fichas||0)+gano, apuesta:null
+  });
+  setTimeout(()=>alert(gano>0?'🎉 ¡GANASTE '+gano+' fichas! Salió el '+sala.ruletaNumero:'😅 Perdiste. Salió el '+sala.ruletaNumero),300);
+}
+
+// ===== BINGO =====
+window.gritarBingo=async()=>{
+  let salieron=sala.bingoNumeros||[];
+  let carton=yo.carton||[];
+  let faltan=carton.filter(n=>!salieron.includes(n));
+  if(faltan.length>0) return alert('¡Todavía no! Te faltan: '+faltan.join(', '));
+  await updateDoc(doc(db,"navidad_salas",salaId),{bingoGanador:yo.nombre});
+  await updateDoc(doc(db,"navidad_jugadores",yoId),{puntos:(yo.puntos||0)+50});
+  alert('🏆 ¡BINGO! +50 puntos');
+};
+
+if(salaParam){
+  document.getElementById('codigo').value=salaParam.toUpperCase();
+  document.getElementById('salaInfo').innerHTML='🎄 Entrás a la sala <b>'+salaParam.toUpperCase()+'</b>. Poné tu nombre y listo.';
+}
+</script>
+<style>
+*{box-sizing:border-box;font-family:system-ui}body{background:#0B1F14;color:#fff;margin:0;padding:14px}
+.box{max-width:640px;margin:0 auto}
+.header{background:#123B24;border:2px solid #C62828;border-radius:18px;padding:18px;text-align:center}
+.header h1{margin:0;font-size:24px}.header p{margin:4px 0 0;color:#FFD700}
+.card{background:#10281A;border:2px solid #1E5B3A;border-radius:18px;padding:16px;margin:12px 0}
+input,select{width:100%;background:#07150D;color:#fff;border:2px solid #1E5B3A;border-radius:12px;padding:14px;font-size:16px;margin:6px 0}
+.btn{width:100%;background:#C62828;color:#fff;border:0;padding:18px;border-radius:14px;font-weight:900;font-size:17px;cursor:pointer;margin:6px 0}
+.btn-verde{background:#00C853;color:#000}.btn-dorado{background:#FFD700;color:#000}
+.btn-gris{width:100%;background:#1B3A28;color:#fff;border:2px solid #1E5B3A;padding:12px;border-radius:12px;font-weight:800;cursor:pointer;margin:4px 0}
+.modos{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.modos button{padding:14px 4px;border-radius:12px;border:2px solid #FFD700;background:#123B24;color:#fff;font-weight:900;cursor:pointer}
+#qr{display:flex;justify-content:center;background:#fff;padding:14px;border-radius:16px;margin:12px auto;width:fit-content}
+.fila{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid #1E5B3A}
+.mision{background:#FFF8E1;color:#000;border-radius:16px;padding:20px;text-align:center}
+.mision p{font-size:20px;font-weight:900;line-height:1.35;margin:8px 0}
+.bola{width:120px;height:120px;border-radius:50%;margin:12px auto;display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:900;background:#333}
+.bola.rojo{background:#C62828}.bola.negro{background:#111;border:3px solid #555}.bola.verde{background:#00C853;color:#000}
+.girando{animation:girar .5s linear infinite}
+@keyframes girar{50%{transform:rotate(180deg) scale(1.1)}}
+.apuestas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.apuestas button{padding:18px;border-radius:14px;border:0;font-weight:900;font-size:16px;cursor:pointer;color:#fff}
+#miCarton{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.num{background:#07150D;border:2px solid #1E5B3A;border-radius:12px;padding:16px 0;text-align:center;font-weight:900;font-size:18px}
+.num.marcado{background:#FFD700;color:#000;border-color:#FFD700}
+.grande{font-size:56px;font-weight:900;text-align:center;color:#FFD700}
+</style></head><body><div class="box">
+
+<div class="header"><h1>🎄 NOCHEBUENA</h1><p>Misiones Secretas • Ruleta • Bingo</p></div>
+
+<!-- INICIO -->
+<div id="pantallaInicio">
+  <div class="card">
+    <p id="salaInfo" style="text-align:center">¿Te pasaron un QR? Poné tu nombre y entrá.</p>
+    <input id="nombre" placeholder="Tu nombre">
+    <input id="codigo" placeholder="Código de sala, ej: AB12" style="text-transform:uppercase">
+    <button class="btn btn-verde" onclick="unirse()">🎅 ENTRAR A JUGAR</button>
+  </div>
+  <div class="card" style="text-align:center">
+    <p>¿Sos el anfitrión?</p>
+    <button class="btn" onclick="crearPartida()">👑 CREAR PARTIDA Y MOSTRAR QR</button>
+  </div>
+</div>
+
+<!-- HOST -->
+<div id="pantallaHost" style="display:none">
+  <div class="card" style="text-align:center">
+    <p style="margin:0">Escaneen para entrar</p>
+    <div id="qr"></div>
+    <p>Código: <b id="codigoSala" style="font-size:28px;color:#FFD700"></b></p>
+    <p id="linkSala" style="font-size:11px;color:#9FB3A8;word-break:break-all"></p>
+    <button class="btn-gris" onclick="entrarComoJugadorHost()">📱 Yo también juego, abrir en otra pestaña</button>
+  </div>
+  <div class="card">
+    <p style="text-align:center;font-weight:900" id="modoActual"></p>
+    <div class="modos">
+      <button onclick="cambiarModo('misiones')">🎄<br>MISIONES</button>
+      <button onclick="cambiarModo('ruleta')">🎡<br>RULETA</button>
+      <button onclick="cambiarModo('bingo')">🎱<br>BINGO</button>
+    </div>
+  </div>
+  <div class="card" id="hostRuleta" style="display:none;text-align:center">
+    <div id="ruletaResultado"><div class="bola">🎡</div><p>Esperando apuestas...</p></div>
+    <button class="btn btn-dorado" onclick="girarRuleta()">🎡 ¡GIRAR LA RULETA!</button>
+  </div>
+  <div class="card" id="hostBingo" style="display:none;text-align:center">
+    <p style="margin:0">Salió el</p>
+    <div class="grande" id="bingoUltimo">-</div>
+    <p id="bingoGanadorHost" style="font-size:20px"></p>
+    <button class="btn btn-dorado" onclick="sacarBingo()">🎱 SACAR NÚMERO</button>
+    <p style="font-size:12px;color:#9FB3A8">Ya salieron: <span id="bingoSalieron"></span></p>
+    <button class="btn-gris" onclick="reiniciarBingo()">🔄 Reiniciar bingo y repartir cartones nuevos</button>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">🏆 Ranking</h3>
+    <div id="hostJugadores"></div>
+  </div>
+</div>
+
+<!-- JUGADOR -->
+<div id="pantallaJugador" style="display:none">
+  <div class="card" style="display:flex;justify-content:space-between;align-items:center">
+    <b id="miNombre" style="font-size:18px"></b>
+    <span><span id="misPuntos"></span> &nbsp; <span id="misFichas"></span></span>
+  </div>
+
+  <div id="modoMisiones">
+    <div class="mision">
+      <small>🤫 TU MISIÓN SECRETA, NO LA MUESTRES</small>
+      <p id="miMision"></p>
+      <b id="miMisionPuntos"></b>
+    </div>
+    <button class="btn btn-verde" onclick="loLogre()">✅ ¡LO LOGRÉ!</button>
+    <button class="btn-gris" onclick="cambiarMision()">🔄 Cambiar misión, cuesta 5 puntos</button>
+    <div class="card">
+      <h3 style="margin-top:0">🕵️ ¿Descubriste a alguien?</h3>
+      <p style="font-size:13px;color:#9FB3A8">Si acertás su misión, te quedás con sus puntos. Si errás, le regalás 5.</p>
+      <div id="listaAcusar"></div>
+    </div>
+  </div>
+
+  <div id="modoRuleta" style="display:none">
+    <div class="card" style="text-align:center">
+      <p id="ruletaEstado"></p>
+      <p id="ruletaUltimo"></p>
+      <p id="miApuesta"></p>
+      <label>¿Cuántas fichas apostás?</label>
+      <input id="montoApuesta" type="number" value="100" min="10">
+      <div class="apuestas">
+        <button style="background:#C62828" onclick="apostar('ROJO')">🔴 ROJO<br><small>paga x2</small></button>
+        <button style="background:#111;border:2px solid #555" onclick="apostar('NEGRO')">⚫ NEGRO<br><small>paga x2</small></button>
+        <button style="background:#1565C0" onclick="apostar('PAR')">PAR<br><small>paga x2</small></button>
+        <button style="background:#6A1B9A" onclick="apostar('IMPAR')">IMPAR<br><small>paga x2</small></button>
+      </div>
+      <label>O apostá a un número del 0 al 36, paga x36</label>
+      <div style="display:flex;gap:8px">
+        <input id="numeroApuesta" type="number" min="0" max="36" placeholder="Ej: 7" style="flex:1">
+        <button class="btn btn-dorado" style="width:auto;padding:0 24px" onclick="apostar(document.getElementById('numeroApuesta').value)">APOSTAR</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modoBingo" style="display:none">
+    <div class="card" style="text-align:center">
+      <p style="margin:0">Salió el</p>
+      <div class="grande" id="bingoUltimoJug">-</div>
+      <p id="bingoGanadorJug"></p>
+      <div id="miCarton"></div>
+      <p id="bingoFaltan"></p>
+      <button class="btn btn-dorado" onclick="gritarBingo()">🏆 ¡BINGO!</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">🏆 Ranking</h3>
+    <div id="ranking"></div>
+  </div>
+</div>
+
+</div></body></html>
