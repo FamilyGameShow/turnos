@@ -1,236 +1,220 @@
-<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENDA - Sacar Turno</title>
+<!DOCTYPE html><html lang="es" class="notranslate" translate="no"><head><meta charset="UTF-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENDA - Pedir Turno</title>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {getFirestore,collection,doc,addDoc,getDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import {getFirestore,collection,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
-const BASE="https://familygameshow.github.io/turnos";
-let pacientes=[], bloqueos=[], habilitaciones=[], CONFIG={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000};
-let OBRAS=[{nombre:'IOMA',cubreBase:'DIFERENCIAL',cubreDom:'NO'},{nombre:'OSPE',cubreBase:'TODO',cubreDom:'NO'},{nombre:'OSPRERA',cubreBase:'NADA',cubreDom:'NO'},{nombre:'OSDE',cubreBase:'TODO',cubreDom:'SI'},{nombre:'PARTICULAR',cubreBase:'NADA',cubreDom:'NO'}];
-let tipoElegido='', ordenData='', elegido=null, datosPaso1={}, textoWAGlobal='';
+
+const DIAG_2HS=["Ausencias","Epilepsia","Bruxismo - Rechina los dientes","Enuresis - Se hace pis de noche","Cefalea","TEA","TDAH"];
+const DIAG_6HS=["Ronquidos","Apnea del sueño","Se corta la respiración","Ahogo nocturno","Somnolencia diurna","Hipertensión","Obesidad / Sobrepeso","Insomnio - No puedo dormir","Me despierto muchas veces","Somnolencia diurna - Me duermo de dia","Sonambulismo","Terrores nocturnos","Movimientos de piernas"];
+
+let pacientes=[], bloqueos=[], habilitaciones=[];
+let diagSel='', horasSel=0, esEEG=false, fechaSel='', horaSel='';
+
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function buscarOS(n){ let os=(n||'').toUpperCase(); return OBRAS.find(o=>os.includes(o.nombre)); }
-function calcularDebePagar(p){
-  let os=(p.obra_social||'').toUpperCase().trim();
-  let esEEG=(p.tipo_estudio||'').includes('EEG');
-  let esResp=(p.tipo_estudio||'').includes('RESPIRATORIO')||(p.tipo_estudio||'').includes('APNEAS')||(p.tipo_estudio||'').includes('6HS');
-  let esDom=p.es_domicilio||(p.tipo_estudio||'').includes('DOMICILIO');
-  if(esEEG && os && !os.includes('PARTICULAR') && os!=='') return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'EEG SOLO PARTICULAR'};
-  if(!os) return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'A CONFIRMAR'};
-  let regla=buscarOS(os); if(!regla) return {total:null, extraDom:0, esDom:esDom, base:0, mensaje:'A CONFIRMAR SEGUN OBRA SOCIAL'};
-  let extraDom=esDom?(esResp?CONFIG.dom_respi:CONFIG.dom_basal):0;
-  if(regla.nombre==='IOMA') return {total:CONFIG.ioma+extraDom, extraDom:extraDom, esDom:esDom, base:CONFIG.ioma, mensaje:`IOMA: $${CONFIG.ioma.toLocaleString()} diferencial + $${extraDom.toLocaleString()} domicilio`};
-  if(regla.cubreBase==='TODO' && regla.cubreDom==='SI') return {total:0, extraDom:extraDom, esDom:esDom, base:0, mensaje:'OSDE cubre todo. Paciente $0.'};
-  if(regla.cubreBase==='TODO') return {total:extraDom, extraDom:extraDom, esDom:esDom, base:0, mensaje:'Cubre estudio. Pagas solo domicilio $'+extraDom.toLocaleString()};
-  let base=esEEG?CONFIG.eeg:esResp?CONFIG.respi:CONFIG.basal;
-  return {total:base+extraDom, extraDom:extraDom, esDom:esDom, base:base, mensaje:`${regla.nombre} no cubre, paga como particular $${(base+extraDom).toLocaleString()}`};
+function nombreDia(d){return ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'][d.getDay()];}
+function es6hs(p){let t=(p.tipo_estudio||'').toUpperCase(); return t.includes('RESPIRATORIO')||t.includes('6HS')||t.includes('APNEA');}
+function esEEGpac(p){return (p.tipo_estudio||'').toUpperCase().includes('EEG');}
+function activo(p){let e=p.estado||''; return e!=='08 ENTREGADO'&&e!=='TERMINADO'&&e!=='CANCELADO';}
+
+window.elegirDiag=(diag,horas,btn)=>{
+  diagSel=diag; horasSel=horas; esEEG=false; fechaSel=''; horaSel='';
+  document.querySelectorAll('.diag').forEach(b=>b.classList.remove('sel'));
+  if(btn) btn.classList.add('sel');
+  document.getElementById('otraBox').style.display = diag==='OTRA' ? 'block' : 'none';
+  if(diag==='OTRA'){ horasSel=6; }
+  actualizarInfo(); mostrarDias();
+};
+window.elegirEEG=(btn)=>{
+  diagSel='EEG'; horasSel=0; esEEG=true; fechaSel=''; horaSel='';
+  document.querySelectorAll('.diag').forEach(b=>b.classList.remove('sel'));
+  if(btn) btn.classList.add('sel');
+  document.getElementById('otraBox').style.display='none';
+  actualizarInfo(); mostrarDias();
+};
+function diagnosticoFinal(){
+  if(diagSel==='OTRA') return document.getElementById('otraDiag').value.trim();
+  return diagSel;
 }
-function slotsDelDia(fecha){
-  let fISO=iso(fecha); let dow=fecha.getDay();
-  let hab=habilitaciones.find(h=>h.fecha===fISO);
-  if(hab){ if(hab.tipo==='EEG') return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; if(hab.tipo==='DOMICILIO') return [{h:'A CONVENIR',tipo:'DOMICILIO'}]; return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; }
-  if(tipoElegido==='DOMICILIO') return dow===0 ? [{h:'A CONVENIR',tipo:'DOMICILIO'}] : [];
-  if(tipoElegido==='EEG') return dow===4 ? [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'}] : [];
-  if(dow===1||dow===2){ let resp=pacientes.find(p=>p.fecha===fISO && p.hora==='23hs' && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO'); if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}]; return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; }
-  if(dow===4){ let eeg=pacientes.find(p=>p.fecha===fISO && p.hora==='22hs' && (p.tipo_estudio||'').includes('EEG') && p.estado!=='CANCELADO'); let resp=pacientes.find(p=>p.fecha===fISO && p.hora==='23hs' && (p.tipo_estudio||'').includes('RESPIRATORIO') && p.estado!=='CANCELADO'); if(eeg && resp) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}]; if(eeg) return [{h:'22hs',tipo:'EEG'},{h:'21hs',tipo:'EEG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; if(resp) return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG_RESP'},{h:'01hs',tipo:'BLOQ_RESP'},{h:'03hs',tipo:'BLOQ_RESP'}]; return [{h:'21hs',tipo:'PSG'},{h:'23hs',tipo:'PSG'},{h:'01hs',tipo:'PSG'},{h:'03hs',tipo:'PSG'}]; }
+function actualizarInfo(){
+  let el=document.getElementById('infoEstudio');
+  if(esEEG) el.innerHTML='🧠 <b>EEG - Solo Jueves</b><br>Primero se toma el turno de las 22hs. El de las 21hs se habilita después.<br><b>EEG solo particular.</b>';
+  else if(horasSel===2) el.innerHTML='🌙 <b>Estudio de 2 horas</b> - '+diagSel+'<br>Lunes, Martes y Jueves: 21hs, 23hs, 01hs y 03hs';
+  else if(horasSel===6) el.innerHTML='🌙 <b>Estudio de 6 horas</b> - '+(diagSel==='OTRA'?'Otra patología (a evaluar por Seba)':diagSel)+'<br>Lunes, Martes, Jueves y Domingo: <b>solo 23hs</b>. Ocupa toda la noche.';
+  else el.innerHTML='👆 Primero elegí tu diagnóstico';
+  actualizarMonto();
+}
+window.actualizarMonto=()=>{
+  let os=document.getElementById('obra').value.toUpperCase();
+  let monto=null, txt='';
+  if(esEEG){ monto=100000; txt='EEG particular'; }
+  else if(!os){ txt='Elegí tu obra social para ver el monto'; }
+  else if(os.includes('IOMA')){ monto=15000; txt='IOMA: diferencial'; }
+  else if(os.includes('OSDE')||os.includes('OSPE')){ monto=0; txt=os+': cubre el estudio'; }
+  else if(os.includes('PARTICULAR')||os.includes('OSPRERA')){ monto=horasSel===6?400000:200000; txt=os+': particular / no cubre'; }
+  else { txt='A confirmar según tu obra social'; }
+  document.getElementById('monto').innerHTML =
+    (monto!==null ? '💰 <b>Debés pagar: $'+monto.toLocaleString('es-AR')+'</b> - '+txt : '💰 <b>'+txt+'</b>')
+    + '<br><span style="color:#00E676">✅ Se puede transferir</span><br>Alias: <b style="font-size:18px">sebijim71</b><br><small>Guardá el comprobante y mostralo la noche del estudio.</small>';
+};
+
+function horariosDisponibles(fechaISO, dow){
+  let pacs=pacientes.filter(p=>p.fecha===fechaISO && activo(p));
+  // Si ya hay un 6hs esa noche, no queda nada
+  if(pacs.some(es6hs)) return [];
+  if(esEEG){
+    if(dow!==4) return [];
+    let ocupado22=pacs.some(p=>esEEGpac(p)&&p.hora==='22hs');
+    let ocupado21=pacs.some(p=>esEEGpac(p)&&p.hora==='21hs');
+    if(!ocupado22) return ['22hs'];           // primero solo 22
+    if(ocupado22 && !ocupado21) return ['21hs']; // recién ahí se desbloquea 21
+    return [];
+  }
+  if(horasSel===6){
+    if(![0,1,2,4].includes(dow)) return []; // Dom Lun Mar Jue
+    if(pacs.length>0) return []; // ocupa toda la noche, si hay algo ya no entra
+    return ['23hs'];
+  }
+  if(horasSel===2){
+    if(![1,2,4].includes(dow)) return []; // Lun Mar Jue
+    // Jueves: si hay EEG 22, el 21 queda para EEG, no para PSG 2hs
+    let ocupadas=pacs.map(p=>p.hora);
+    let todas=['21hs','23hs','01hs','03hs'];
+    return todas.filter(h=>!ocupadas.includes(h));
+  }
   return [];
 }
-function mostrar(paso){ ['paso1','paso2','paso3','paso4'].forEach(id=>document.getElementById(id).style.display='none'); document.getElementById(paso).style.display='block'; document.getElementById('barra').style.width=paso==='paso1'?'25%':paso==='paso2'?'50%':paso==='paso3'?'75%':'100%'; window.scrollTo(0,0); }
-window.elegirTipo=(tipo, btn)=>{
-  tipoElegido=tipo;
-  document.querySelectorAll('.btn-tipo').forEach(b=>b.classList.remove('sel'));
-  btn.classList.add('sel');
-  document.getElementById('form1').style.display='block';
-  document.getElementById('labelTipo').innerText = tipo==='EEG' ? 'EEG - Solo particular - Jueves' : tipo==='DOMICILIO' ? 'DOMICILIO - A convenir - Domingos' : 'POLISOMNOGRAFIA EN SENDA - Lun, Mar, Jue';
-  document.getElementById('campoDomicilio1').style.display = tipo==='DOMICILIO' ? 'block' : 'none';
-  // Mostrar el grupo de tildes que corresponde
-  document.getElementById('grupoEEG').style.display = tipo==='EEG' ? 'block' : 'none';
-  document.getElementById('grupoPSG').style.display = tipo!=='EEG' ? 'block' : 'none';
-  window.scrollTo(0, document.getElementById('form1').offsetTop-20);
-};
-function getDiagnostico(){
-  let vals=[];
-  document.querySelectorAll('input[name="diag"]:checked').forEach(c=>vals.push(c.value));
-  return vals.join(' + ');
-}
-// ORDEN - COMPRIMIDA, no se tilda ni vuelve a cero
-window.leerOrden=(input)=>{
-  let f=input.files[0]; if(!f) return;
-  document.getElementById('ordenOk').innerText='⏳ Comprimiendo orden... no toques nada';
-  if(f.type.includes('pdf')){
-    let r=new FileReader(); r.onload=()=>{ ordenData=r.result; document.getElementById('ordenOk').innerText='✅ Orden subida: '+f.name; }; r.readAsDataURL(f); return;
+
+function mostrarDias(){
+  let cont=document.getElementById('dias'); cont.innerHTML='';
+  document.getElementById('horarios').innerHTML='';
+  if(!diagSel) return;
+  let hoy=new Date(); hoy.setHours(12,0,0,0);
+  let mostrados=0;
+  for(let i=1;i<=60 && mostrados<14;i++){
+    let d=new Date(hoy); d.setDate(hoy.getDate()+i);
+    let fISO=iso(d); let dow=d.getDay();
+    if(bloqueos.some(b=>b.fecha===fISO) && !habilitaciones.some(h=>h.fecha===fISO)) continue;
+    let hs=horariosDisponibles(fISO,dow);
+    if(hs.length===0) continue;
+    mostrados++;
+    let b=document.createElement('button');
+    b.className='diaBtn';
+    b.innerHTML=nombreDia(d)+'<br><b>'+d.getDate()+'/'+(d.getMonth()+1)+'</b><br><small>'+hs.join(' - ')+'</small>';
+    b.onclick=()=>{
+      fechaSel=fISO; horaSel='';
+      document.querySelectorAll('.diaBtn').forEach(x=>x.classList.remove('sel'));
+      b.classList.add('sel');
+      mostrarHorarios(hs);
+    };
+    cont.appendChild(b);
   }
-  let img=new Image(); let url=URL.createObjectURL(f);
-  img.onload=()=>{
-    let canvas=document.createElement('canvas');
-    let max=1000; let w=img.width, h=img.height;
-    if(w>max){ h=h*max/w; w=max; }
-    canvas.width=w; canvas.height=h;
-    canvas.getContext('2d').drawImage(img,0,0,w,h);
-    ordenData=canvas.toDataURL('image/jpeg',0.7);
-    document.getElementById('ordenOk').innerText='✅ Orden subida: '+f.name+' (comprimida)';
-    URL.revokeObjectURL(url);
-  };
-  img.src=url;
-};
-window.irDias=()=>{
-  let n=document.getElementById('nombre').value.trim(); let c=document.getElementById('celu').value.trim(); let diag=getDiagnostico();
-  if(!tipoElegido) return alert('Elegi primero: EEG, POLISOMNOGRAFIA SENDA o DOMICILIO');
-  if(!n||!c) return alert('Pone nombre y celu');
-  if(!diag) return alert('Tilda por lo menos un motivo de por que piden el estudio');
-  datosPaso1={nombre_paciente:n, telefono:c, diagnostico:diag, domicilio_paso1:document.getElementById('domicilio1').value||''};
-  renderDias(); mostrar('paso2');
-};
-function renderDias(){
-  let hoy=new Date(); let html='';
-  for(let i=0;i<28;i++){ let d=new Date(hoy); d.setDate(hoy.getDate()+i); let fISO=iso(d);
-    let slots=slotsDelDia(d); let bloq=bloqueos.find(b=>b.fecha===fISO);
-    if(bloq || slots.length===0) continue;
-    let diaHtml=`<div class="dia"><b>${['DOM','LUN','MAR','MIE','JUE','VIE','SAB'][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</b>`;
-    let tieneLibre=false;
-    slots.forEach(s=>{
-      if(s.tipo==='BLOQ_RESP') return;
-      let ocupado=pacientes.find(p=>p.fecha===fISO && p.hora===s.h && p.estado!=='CANCELADO');
-      if(ocupado) diaHtml+=`<button class="slot gris" disabled>OCUPADO ${s.h}</button>`;
-      else { tieneLibre=true; let label=s.tipo==='EEG'?`EEG ${s.h}`:s.tipo==='DOMICILIO'?`🏠 DOMICILIO - A CONVENIR`:s.tipo==='PSG_RESP'?`RESP 23-05hs`:`PSG ${s.h}`; diaHtml+=`<button class="slot verde" onclick="elegirDia('${fISO}','${s.h}','${s.tipo}')">${label}</button>`; }
-    });
-    diaHtml+=`</div>`; if(tieneLibre){ html+=diaHtml; }
-  }
-  document.getElementById('listaDias').innerHTML=html||'<p>No hay dias libres, escribinos al 2215983871.</p>';
-  document.getElementById('tituloDias').innerText = tipoElegido==='EEG' ? 'EEG - Jueves' : tipoElegido==='DOMICILIO' ? 'DOMICILIO - Domingos' : 'POLISOMNOGRAFIA EN SENDA - Lun, Mar, Jue';
+  if(mostrados===0) cont.innerHTML='<p>No hay días disponibles para este estudio. Escribinos por WhatsApp.</p>';
 }
-window.elegirDia=(fecha,hora,tipo)=>{
-  elegido={fecha,hora,tipo};
-  document.getElementById('resumenElegido').innerText=`Elegiste: ${fecha} - ${hora} - ${tipo} - ${tipoElegido}`;
-  document.getElementById('tipoFicha').value = tipoElegido==='EEG' ? 'EEG 1H' : tipoElegido==='DOMICILIO' ? 'PSG_DOMICILIO - A CONVENIR' : 'PSG NOC';
-  document.getElementById('domicilioFicha').value = datosPaso1.domicilio_paso1||'';
-  mostrar('paso3');
+function mostrarHorarios(hs){
+  let cont=document.getElementById('horarios');
+  cont.innerHTML='<p><b>Elegí horario:</b></p>';
+  hs.forEach(h=>{
+    let b=document.createElement('button');
+    b.className='horaBtn'; b.textContent=h;
+    b.onclick=()=>{ horaSel=h; document.querySelectorAll('.horaBtn').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); };
+    cont.appendChild(b);
+  });
+  // En 6hs y EEG hay un solo horario, queda elegido solo
+  if(hs.length===1){ horaSel=hs[0]; cont.querySelector('.horaBtn').classList.add('sel'); }
+}
+
+window.reservar=async()=>{
+  let nombre=document.getElementById('nombre').value.trim();
+  let tel=document.getElementById('telefono').value.trim();
+  let os=document.getElementById('obra').value.trim()||'PARTICULAR';
+  let diag=diagnosticoFinal();
+  if(!diagSel) return alert('Elegí tu diagnóstico');
+  if(diagSel==='OTRA' && !diag) return alert('Escribí cuál es tu patología');
+  if(!nombre||!tel) return alert('Poné nombre y celular');
+  if(!fechaSel||!horaSel) return alert('Elegí día y horario');
+  let tipo = esEEG ? 'EEG' : horasSel===6 ? 'PSG_RESPIRATORIO 6hs' : 'PSG_BASAL 2hs';
+  if(esEEG) os='PARTICULAR';
+  await addDoc(collection(db,"pacientes_senda"),{
+    nombre_paciente:nombre, telefono:tel, diagnostico:diag, obra_social:os,
+    fecha:fechaSel, hora:horaSel, tipo_estudio:tipo, horas:esEEG?1:horasSel,
+    estado:'01 NUEVO', quien_informa: horasSel===6?'SABRINA':'FITO', tecnico:'SEBA',
+    es_domicilio:false, fecha_creacion:new Date().toISOString()
+  });
+  alert('✅ Turno pedido: '+fechaSel+' '+horaSel+'\nTe confirmamos por WhatsApp.\nSi debés pagar, podés transferir al alias: sebijim71');
+  location.reload();
 };
-window.enviarPedido=async()=>{
-  try{
-    let os=document.getElementById('obra_social').value.trim()||'PARTICULAR';
-    let tipo=document.getElementById('tipoFicha').value;
-    if(tipo.includes('EEG') && !os.toUpperCase().includes('PARTICULAR')){ alert('EEG solo particular. Se pone PARTICULAR.'); os='PARTICULAR'; document.getElementById('obra_social').value='PARTICULAR'; }
-    let data={ nombre_paciente:datosPaso1.nombre_paciente, telefono:datosPaso1.telefono, diagnostico:datosPaso1.diagnostico,
-      fecha:elegido.fecha, hora:elegido.hora, tipo_estudio:tipo, es_domicilio:tipoElegido==='DOMICILIO',
-      obra_social:os, nro_afiliado:document.getElementById('nro_afiliado').value||'', dni:document.getElementById('dni').value||'',
-      domicilio:document.getElementById('domicilioFicha').value||'', localidad:document.getElementById('localidad').value||'',
-      fecha_nac:document.getElementById('fecha_nac').value||'', edad:document.getElementById('edad').value||'',
-      medicacion:document.getElementById('medicacion').value||'', orden_foto:ordenData||'', orden_url:ordenData||'', tiene_orden:!!ordenData,
-      estado:'PENDIENTE', fecha_creacion:new Date().toISOString() };
-    let calc=calcularDebePagar(data);
-    data.plata_total=calc.total ?? null; data.plata_base=calc.base || 0; data.plata_extra_domicilio=calc.extraDom || 0; data.debe_pagar_paciente=calc.total ?? null; data.mensaje_costo=calc.mensaje || '';
-    let ref=await addDoc(collection(db,"pacientes_senda"), data);
-    let id=ref.id;
-    let esDom=data.es_domicilio;
-    let lugarTxt = esDom ? 'DOMICILIO DEL PACIENTE - '+(data.domicilio||data.localidad||'') : 'SENDA - 56 N° 1321 e/ 21 y 22';
-    let costoTxt = calc.total!==null ? ('$'+calc.total.toLocaleString()+' - '+calc.mensaje) : 'A CONFIRMAR SEGUN TU OBRA SOCIAL';
-    document.getElementById('resumenFinal').innerHTML=`<b>${data.nombre_paciente}</b><br>${data.fecha} - ${data.hora} - ${tipo}<br><b>Lugar:</b> ${lugarTxt}<br><b>Debe pagar:</b> ${costoTxt}<br>${data.tiene_orden?'✅ Orden subida':''}`;
-    document.getElementById('btnPDF').href=`pdf_turno.html?id=${id}`;
-    document.getElementById('btnFicha').href=`ficha_paciente.html?id=${id}`;
-    textoWAGlobal=`📩 PEDIDO DE TURNO - SENDA\n\nHola, quiero pedir turno:\n👤 ${data.nombre_paciente}\n📱 ${data.telefono}\n🧪 ${tipo}\n📅 ${data.fecha} - ${data.hora}\n📍 ${lugarTxt}\n🩺 Motivo: ${data.diagnostico}\n🏥 Obra social: ${os} - Afiliado: ${data.nro_afiliado||''}\n🏠 Domicilio: ${data.domicilio||''} - ${data.localidad||''}\n💰 Costo: ${costoTxt}\n\n📄 PDF: ${BASE}/pdf_turno.html?id=${id}\n📝 Ficha: ${BASE}/ficha_paciente.html?id=${id}\n${data.tiene_orden?'📄 Orden subida en la ficha':''}`;
-    document.getElementById('textoWA').innerText=textoWAGlobal;
-    mostrar('paso4');
-  }catch(e){ alert('Error al guardar pedido: '+e.message); console.log(e); }
-};
-window.abrirWA=()=>{
-  if(!textoWAGlobal) return alert('Primero apreta PEDIR TURNO');
-  let url=`https://wa.me/5492215983871?text=${encodeURIComponent(textoWAGlobal)}`;
-  window.open(url,'_blank');
-  setTimeout(()=>{ navigator.clipboard?.writeText(textoWAGlobal); }, 500);
-};
-window.copiarWA=async()=>{
-  try{ await navigator.clipboard.writeText(textoWAGlobal); alert('Mensaje copiado, pegalo en WhatsApp'); }
-  catch(e){ alert(textoWAGlobal); }
-};
-async function cargar(){ let s1=await getDoc(doc(db,"config_senda","precios")); if(s1.exists()) CONFIG={...CONFIG, ...s1.data()}; let s2=await getDoc(doc(db,"config_senda","obras_sociales")); if(s2.exists() && s2.data().lista) OBRAS=s2.data().lista; }
-cargar();
-onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacientes.push({id:d.id,...d.data()})); if(document.getElementById('paso2').style.display==='block') renderDias();});
+
+function pintarDiagnosticos(){
+  let cont=document.getElementById('diagnosticos'); cont.innerHTML='';
+  DIAG_2HS.forEach(d=>{
+    let b=document.createElement('button'); b.className='diag d2';
+    b.innerHTML=d+'<small>2 horas</small>';
+    b.onclick=()=>elegirDiag(d,2,b); cont.appendChild(b);
+  });
+  DIAG_6HS.forEach(d=>{
+    let b=document.createElement('button'); b.className='diag d6';
+    b.innerHTML=d+'<small>6 horas</small>';
+    b.onclick=()=>elegirDiag(d,6,b); cont.appendChild(b);
+  });
+  let b=document.createElement('button'); b.className='diag d6';
+  b.innerHTML='Otra patología que no está<small>Escribila - 6 horas a evaluar</small>';
+  b.onclick=()=>elegirDiag('OTRA',6,b); cont.appendChild(b);
+  let e=document.createElement('button'); e.className='diag deeg';
+  e.innerHTML='EEG<small>Solo Jueves - Particular</small>';
+  e.onclick=()=>elegirEEG(e); cont.appendChild(e);
+}
+pintarDiagnosticos();
+onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacientes.push({id:d.id,...d.data()})); if(diagSel) mostrarDias();});
 onSnapshot(collection(db,"bloqueos_senda"),s=>{bloqueos=[];s.forEach(d=>bloqueos.push({id:d.id,...d.data()}));});
 onSnapshot(collection(db,"habilitaciones_senda"),s=>{habilitaciones=[];s.forEach(d=>habilitaciones.push({id:d.id,...d.data()}));});
 </script>
-<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:460px;margin:0 auto}.top{background:#111A16;border:1px solid #1F2E28;border-radius:16px;padding:14px;text-align:center}.top b{font-size:18px}.top span{font-size:12px;color:#9FB3A8}.barraWrap{height:8px;background:#1F2E28;border-radius:20px;overflow:hidden;margin:12px 0}.barraWrap i{display:block;height:100%;background:#00E676;width:25%;transition:width .3s}.card{background:#151F1B;border:2px solid #25332C;border-radius:18px;padding:16px;margin:10px 0}.card h3{color:#00E676;font-size:13px;letter-spacing:1.5px;margin:0 0 12px}label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700}input,select{width:100%;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:14px;padding:14px;font-size:15px}.btn-tipo{flex:1;padding:14px 6px;border-radius:14px;border:2px solid #25332C;background:#151F1B;color:#fff;font-weight:900;font-size:13px;cursor:pointer;text-align:center}.btn-tipo.sel{background:#00E676;color:#000;border-color:#00E676}.btn{width:100%;background:#00E676;color:#000;border:0;padding:16px;border-radius:16px;font-weight:900;font-size:16px;margin-top:14px;cursor:pointer}.btn2{width:100%;background:#25332C;color:#fff;border:0;padding:14px;border-radius:14px;font-weight:800;margin-top:8px;cursor:pointer}.dia{background:#151F1B;border:2px solid #25332C;border-radius:12px;padding:10px;margin:8px 0}.slot{width:100%;padding:10px;margin:4px 0;border-radius:10px;font-weight:800;border:0;text-align:left}.slot.verde{background:#0E3B22;color:#00E676;border:1px solid #00E676}.slot.gris{background:#222;color:#888}.chk{display:flex;align-items:center;gap:10px;background:#0B0F0D;border:2px solid #25332C;border-radius:12px;padding:12px;margin:6px 0;font-size:14px}.chk input{width:22px;height:22px;accent-color:#00E676;flex-shrink:0}.subtitulo{background:#00E676;color:#000;font-weight:900;font-size:12px;padding:6px 10px;border-radius:8px;margin:14px 0 8px;letter-spacing:1px}details{background:#111A16;border:2px solid #25332C;border-radius:12px;padding:12px;margin-top:10px}summary{cursor:pointer;font-weight:900}</style></head><body><div class="box">
-<div class="top"><b>🌙 SENDA - Sacar Turno</b><br><span>PSG NOC • La Plata</span></div>
-<div class="barraWrap"><i id="barra"></i></div>
-<div id="paso1">
-  <div class="card"><h3>1. ¿QUE ESTUDIO NECESITAS?</h3>
-    <div style="display:flex;gap:8px">
-      <button class="btn-tipo" onclick="elegirTipo('EEG',this)">🧠<br>EEG</button>
-      <button class="btn-tipo" onclick="elegirTipo('SENDA',this)">🌙<br>POLISOMNOGRAFIA<br>SENDA</button>
-      <button class="btn-tipo" onclick="elegirTipo('DOMICILIO',this)">🏠<br>DOMICILIO</button>
-    </div>
-    <p id="labelTipo" style="font-size:12px;color:#00E676;text-align:center;margin-top:8px"></p>
-  </div>
-  <div id="form1" class="card" style="display:none"><h3>DATOS + MOTIVO + ORDEN</h3>
-    <label>¿Por que piden el estudio? - Tilda todo lo que tenga</label>
-    <div id="grupoEEG" style="display:none">
-      <div class="subtitulo">🧠 EEG - 1 HORA</div>
-      <label class="chk"><input type="checkbox" name="diag" value="Ausencias"> Ausencias</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Epilepsia"> Epilepsia</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Convulsiones"> Convulsiones</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Desmayos / Sincope"> Desmayos / Síncope</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Cefalea"> Cefalea / Dolor de cabeza</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Trastorno de conducta"> Trastorno de conducta</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Retraso madurativo"> Retraso madurativo</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Control EEG"> Control EEG</label>
-    </div>
-    <div id="grupoPSG" style="display:none">
-      <div class="subtitulo">🌙 PSG BASAL - TODA LA NOCHE</div>
-      <label class="chk"><input type="checkbox" name="diag" value="Insomnio"> Insomnio - No puedo dormir</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Despertares frecuentes"> Me despierto muchas veces</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Somnolencia diurna"> Somnolencia diurna - Me duermo de dia</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Ausencias"> Ausencias</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Epilepsia nocturna"> Epilepsia nocturna</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Sonambulismo"> Sonambulismo</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Terrores nocturnos"> Terrores nocturnos</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Movimientos de piernas"> Movimientos de piernas</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Bruxismo"> Bruxismo - Rechina los dientes</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Enuresis"> Enuresis - Se hace pis de noche</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Cefalea al despertar"> Cefalea al despertar</label>
-      <div class="subtitulo">💨 RESPIRATORIO - 6 HORAS</div>
-      <label class="chk"><input type="checkbox" name="diag" value="Ronquidos"> Ronquidos</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Apnea del sueño"> Apnea del sueño</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Se corta la respiracion"> Se corta la respiración</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Ahogo nocturno"> Ahogo nocturno</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Somnolencia diurna - Respiratorio"> Somnolencia diurna</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Hipertension"> Hipertensión</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Obesidad / Sobrepeso"> Obesidad / Sobrepeso</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Uso de CPAP"> Uso de CPAP</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Control post CPAP"> Control post CPAP</label>
-      <label class="chk"><input type="checkbox" name="diag" value="Nino ronca"> Niño - Ronca / Apnea</label>
-    </div>
-    <label>Nombre y apellido</label><input id="nombre" placeholder="Ej: Juan Perez">
-    <label>Celular / WhatsApp</label><input id="celu" placeholder="Ej: 221 123-4567">
-    <div id="campoDomicilio1" style="display:none"><label>Domicilio - Para domicilio</label><input id="domicilio1" placeholder="Calle, numero, entre calles"></div>
-    <label>Subir orden medica (foto / PDF)</label><input id="ordenFile" type="file" accept="image/*,.pdf" onchange="leerOrden(this)">
-    <p id="ordenOk" style="font-size:12px;color:#00E676"></p>
-    <button class="btn" onclick="irDias()">Ver dias y horarios disponibles →</button>
-  </div>
+<style>
+*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}
+.box{max-width:560px;margin:0 auto}h1{color:#00E676;text-align:center}
+label{font-size:12px;color:#9FB3A8;display:block;margin:12px 0 4px;font-weight:700}
+input,select{width:100%;background:#111A16;color:#fff;border:2px solid #25332C;border-radius:12px;padding:12px}
+#diagnosticos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.diag{padding:12px 8px;border-radius:12px;border:2px solid #25332C;background:#151F1B;color:#fff;font-weight:800;cursor:pointer;text-align:center;line-height:1.25}
+.diag small{display:block;font-weight:400;font-size:11px;margin-top:4px;color:#9FB3A8}
+.diag.d2{border-color:#38BDF8}.diag.d6{border-color:#FFD700}.diag.deeg{border-color:#E879F9}
+.diag.sel{background:#00E676;color:#000}.diag.sel small{color:#000}
+.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:12px 0}
+#dias{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.diaBtn,.horaBtn{padding:12px 6px;border-radius:12px;border:2px solid #00E676;background:#0E3B22;color:#fff;font-weight:800;cursor:pointer}
+.diaBtn.sel,.horaBtn.sel{background:#FFD700;color:#000;border-color:#FFD700}
+.horaBtn{margin:4px;min-width:80px}
+.btn{width:100%;background:#00E676;color:#000;border:0;padding:16px;border-radius:14px;font-weight:900;margin-top:14px;cursor:pointer;font-size:16px}
+</style></head><body><div class="box">
+<h1>🌙 SENDA - Pedir Turno</h1>
+<p style="text-align:center;color:#9FB3A8;font-size:13px">Elegí tu diagnóstico. Los de arriba son de 2 horas, los de abajo de 6 horas.</p>
+
+<label>🩺 ¿CUÁL ES TU DIAGNÓSTICO / MOTIVO?</label>
+<div id="diagnosticos"></div>
+
+<div id="otraBox" class="card" style="display:none;border-color:#FFD700">
+<label>✏️ Escribí tu patología</label>
+<input id="otraDiag" placeholder="Ej: Narcolepsia, síndrome de piernas inquietas...">
+<small style="color:#FFD700">Se reserva como estudio de 6 horas hasta que Seba lo evalúe.</small>
 </div>
-<div id="paso2" style="display:none">
-  <div class="card"><h3>2. ELEGI DIA Y HORARIO</h3><p id="tituloDias" style="font-size:13px;color:#9FB3A8"></p><div id="listaDias"></div></div>
-  <button class="btn2" onclick="mostrar('paso1')">← Volver</button>
+
+<div class="card" id="infoEstudio">👆 Primero elegí tu diagnóstico</div>
+
+<label>📅 DÍA DISPONIBLE</label>
+<div id="dias"><p style="color:#9FB3A8">Primero elegí diagnóstico</p></div>
+<div id="horarios"></div>
+
+<div class="card">
+<label>Nombre y apellido</label><input id="nombre" placeholder="Ej: Juan Pérez">
+<label>Celular WhatsApp</label><input id="telefono" placeholder="Ej: 221 555 1234">
+<label>Obra social</label>
+<select id="obra" onchange="actualizarMonto()">
+<option value="">Elegí tu obra social</option>
+<option>PARTICULAR</option><option>IOMA</option><option>OSDE</option><option>OSPE</option><option>OSPRERA</option><option>OTRA</option>
+</select>
 </div>
-<div id="paso3" style="display:none">
-  <div class="card"><h3>3. LLENA TUS DATOS - LISTA COMPLETA</h3><p id="resumenElegido" style="background:#0A2E1F;border:1px solid #00E676;border-radius:10px;padding:10px;font-size:13px"></p>
-    <label>Tipo de estudio</label><input id="tipoFicha" readonly>
-    <label>Obra social</label><input id="obra_social" placeholder="IOMA / PARTICULAR / OSDE / OSPE / OSPRERA / OTRA">
-    <label>N° Afiliado</label><input id="nro_afiliado" placeholder="Si no tenes, dejalo vacio">
-    <label>DNI</label><input id="dni" placeholder="Ej: 34.567.890">
-    <label>Domicilio</label><input id="domicilioFicha" placeholder="Calle, numero, entre calles">
-    <label>Localidad</label><input id="localidad" placeholder="Ej: La Plata">
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>F. Nacimiento</label><input id="fecha_nac" type="date"></div><div><label>Edad</label><input id="edad"></div></div>
-    <label>Medicacion</label><input id="medicacion" placeholder="Ej: Enalapril a la noche">
-  </div>
-  <button class="btn" onclick="enviarPedido()">✅ PEDIR TURNO POR WHATSAPP →</button>
-  <button class="btn2" onclick="mostrar('paso2')">← Cambiar dia</button>
-</div>
-<div id="paso4" style="display:none">
-  <div class="card"><h3>✅ PEDIDO LISTO</h3><p id="resumenFinal" style="font-size:14px;line-height:1.6"></p></div>
-  <button class="btn" style="background:#25D366" onclick="abrirWA()">💬 ENVIAR PEDIDO POR WHATSAPP</button>
-  <button class="btn2" onclick="copiarWA()">📋 COPIAR MENSAJE (si no abre WhatsApp)</button>
-  <a id="btnPDF" href="#" target="_blank"><button class="btn2">📄 VER MI PDF</button></a>
-  <a id="btnFicha" href="#" target="_blank"><button class="btn2">📝 VER / EDITAR MI FICHA</button></a>
-  <details><summary>Ver mensaje que se manda</summary><p id="textoWA" style="font-size:12px;white-space:pre-wrap"></p></details>
-</div>
+
+<div class="card" style="border-color:#00E676" id="monto">💰 Elegí diagnóstico y obra social para ver el monto<br><span style="color:#00E676">✅ Se puede transferir</span><br>Alias: <b style="font-size:18px">sebijim71</b></div>
+
+<button class="btn" onclick="reservar()">✅ PEDIR TURNO</button>
 </div></body></html>
