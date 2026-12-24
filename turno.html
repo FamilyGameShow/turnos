@@ -5,9 +5,11 @@ import {getFirestore,collection,doc,addDoc,updateDoc,onSnapshot,getDoc,setDoc} f
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
 
-// Diagnósticos iniciales. Después se leen de Firebase y se agregan solos.
 let DIAG_2HS=["Ausencias","Epilepsia","Bruxismo - Rechina los dientes","Enuresis - Se hace pis de noche","Cefalea","TEA","TDAH"];
 let DIAG_6HS=["Ronquidos","Apnea del sueño","Se corta la respiración","Ahogo nocturno","Somnolencia diurna","Hipertensión","Obesidad / Sobrepeso","Insomnio - No puedo dormir","Me despierto muchas veces","Somnolencia diurna - Me duermo de dia","Sonambulismo","Terrores nocturnos","Movimientos de piernas"];
+// Obras sociales iniciales. Después se leen de Firebase, las mismas del admin.
+let OBRAS=[{nombre:'PARTICULAR',cubreBase:'NADA',cubreDom:'NO'},{nombre:'IOMA',cubreBase:'DIFERENCIAL',cubreDom:'NO'},{nombre:'OSDE',cubreBase:'TODO',cubreDom:'SI'},{nombre:'OSPE',cubreBase:'TODO',cubreDom:'NO'},{nombre:'OSPRERA',cubreBase:'NADA',cubreDom:'NO'}];
+let PRECIOS={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000};
 
 let pacientes=[], bloqueos=[], habilitaciones=[];
 let estudioSel='', diagSel='', horasSel=0, fechaSel='', horaSel='', ordenData='';
@@ -23,7 +25,7 @@ function esEEG(){return estudioSel==='EEG';}
 function esDom(){return estudioSel==='DOMICILIO';}
 function soloNumeros(s){return (s||'').replace(/\D/g,'');}
 
-// ===== DIAGNÓSTICOS: leer de Firebase y agregar solo el nuevo =====
+// ===== DIAGNÓSTICOS =====
 async function cargarDiagnosticos(){
   try{
     let snap=await getDoc(doc(db,"config_senda","diagnosticos"));
@@ -43,17 +45,54 @@ async function asegurarDiagnostico(nombre){
     let snap=await getDoc(ref);
     let lista2=snap.exists()&&snap.data().lista2 ? snap.data().lista2 : [...DIAG_2HS];
     let lista6=snap.exists()&&snap.data().lista6 ? snap.data().lista6 : [...DIAG_6HS];
-    let yaEsta=[...lista2,...lista6].some(d=>d.toUpperCase()===nombre);
-    if(!yaEsta){
-      lista6.push(nombre); // entra como 6 horas, a evaluar por Seba
+    if(![...lista2,...lista6].some(d=>d.toUpperCase()===nombre)){
+      lista6.push(nombre);
       await setDoc(ref,{lista2:lista2,lista6:lista6});
       DIAG_2HS=lista2; DIAG_6HS=lista6;
     }
-  }catch(e){ console.log('No se pudo agregar el diagnóstico',e); }
+  }catch(e){ console.log(e); }
   return nombre;
 }
 
-// ===== YA TENGO TURNO: entrar con DNI =====
+// ===== OBRAS SOCIALES Y PRECIOS: los mismos del admin =====
+async function cargarObrasYPrecios(){
+  try{
+    let snap=await getDoc(doc(db,"config_senda","obras_sociales"));
+    if(snap.exists()&&snap.data().lista&&snap.data().lista.length) OBRAS=snap.data().lista;
+    let snapP=await getDoc(doc(db,"config_senda","precios"));
+    if(snapP.exists()) PRECIOS={...PRECIOS,...snapP.data()};
+  }catch(e){ console.log(e); }
+  pintarObras();
+}
+function pintarObras(){
+  let sel=document.getElementById('obra'); if(!sel) return;
+  let actual=sel.value;
+  let otraTxt=document.getElementById('otraObra').value;
+  sel.innerHTML='<option value="">Elegí tu obra social</option>'
+    +OBRAS.map(o=>`<option>${o.nombre}</option>`).join('')
+    +'<option value="OTRA">OTRA</option>';
+  if(actual && [...sel.options].some(o=>o.value===actual)) sel.value=actual;
+  document.getElementById('otraObra').value=otraTxt;
+  document.getElementById('otraObraBox').style.display=sel.value==='OTRA'?'block':'none';
+  actualizarMonto();
+}
+window.cambioObra=()=>{
+  let sel=document.getElementById('obra');
+  document.getElementById('otraObraBox').style.display=sel.value==='OTRA'?'block':'none';
+  if(sel.value==='OTRA') document.getElementById('otraObra').focus();
+  actualizarMonto();
+};
+function obraFinal(){
+  let v=document.getElementById('obra').value;
+  if(v==='OTRA') return document.getElementById('otraObra').value.trim().toUpperCase();
+  return v;
+}
+function buscarReglaOS(nombre){
+  nombre=(nombre||'').toUpperCase();
+  return OBRAS.find(o=>nombre.includes(o.nombre.toUpperCase()));
+}
+
+// ===== YA TENGO TURNO =====
 window.entrarConDNI=()=>{
   let dni=soloNumeros(document.getElementById('dniIngreso').value);
   let msg=document.getElementById('dniMsg');
@@ -80,7 +119,14 @@ window.entrarConDNI=()=>{
   document.getElementById('telefono').value=p.telefono||'';
   let os=(p.obra_social||'').toUpperCase();
   let sel=document.getElementById('obra');
-  sel.value=[...sel.options].some(o=>o.value===os)?os:(os?'OTRA':'');
+  if(os && [...sel.options].some(o=>o.value===os)){
+    sel.value=os; document.getElementById('otraObra').value='';
+  }else if(os){
+    sel.value='OTRA'; document.getElementById('otraObra').value=os;
+  }else{
+    sel.value=''; document.getElementById('otraObra').value='';
+  }
+  document.getElementById('otraObraBox').style.display=sel.value==='OTRA'?'block':'none';
   if(ordenData) document.getElementById('ordenMsg').innerHTML='✅ Ya tenés la orden cargada. Podés subir otra si querés cambiarla.';
   document.getElementById('btnReservar').textContent='💾 GUARDAR MIS DATOS';
   msg.innerHTML='✅ <b>Hola '+(p.nombre_paciente||'')+'</b><br>Tu turno: <b>'+p.fecha+' - '+p.hora+'</b><br>'+(p.tipo_estudio||'')+(p.diagnostico?' - '+p.diagnostico:'')+'<br><small>Completá lo que falta abajo y tocá GUARDAR. Si querés otro día, elegilo en el paso 3.</small>';
@@ -99,6 +145,7 @@ window.elegirEstudio=(est,btn)=>{
     document.getElementById('pasoDiag').style.display='none';
     document.getElementById('pasoDia').style.display='block';
     document.getElementById('obra').value='PARTICULAR';
+    document.getElementById('otraObraBox').style.display='none';
   }else{
     document.getElementById('pasoDiag').style.display='block';
     document.getElementById('pasoDia').style.display='none';
@@ -131,17 +178,23 @@ function actualizarInfo(){
   actualizarMonto();
 }
 window.actualizarMonto=()=>{
-  let os=document.getElementById('obra').value.toUpperCase();
+  let os=obraFinal();
   let monto=null, txt='';
-  let extraDom=esDom()?(horasSel===6?300000:100000):0;
-  if(esEEG()){ monto=100000; txt='EEG particular'; }
+  let extraDom=esDom()?(horasSel===6?PRECIOS.dom_respi:PRECIOS.dom_basal):0;
+  let base=horasSel===6?PRECIOS.respi:PRECIOS.basal;
+  if(esEEG()){ monto=PRECIOS.eeg; txt='EEG particular'; }
   else if(!estudioSel||!horasSel){ txt='Elegí estudio y diagnóstico para ver el monto'; }
   else if(!os){ txt='Elegí tu obra social para ver el monto'; }
-  else if(os.includes('IOMA')){ monto=15000+extraDom; txt='IOMA: diferencial'+(extraDom?' + domicilio':''); }
-  else if(os.includes('OSDE')){ monto=0; txt='OSDE: cubre estudio'+(esDom()?' y domicilio':''); }
-  else if(os.includes('OSPE')){ monto=extraDom; txt='OSPE: cubre estudio'+(extraDom?', solo domicilio':''); }
-  else if(os.includes('PARTICULAR')||os.includes('OSPRERA')){ monto=(horasSel===6?400000:200000)+extraDom; txt=os+': '+(horasSel===6?'6 horas':'2 horas')+(extraDom?' + domicilio':''); }
-  else { txt='A confirmar según tu obra social'; }
+  else{
+    let regla=buscarReglaOS(os);
+    if(!regla){ txt='A confirmar según tu obra social ('+os+')'; }
+    else if(regla.cubreBase==='TODO' && regla.cubreDom==='SI'){ monto=0; txt=regla.nombre+': cubre estudio'+(esDom()?' y domicilio':''); }
+    else if(regla.cubreBase==='TODO'){ monto=extraDom; txt=regla.nombre+': cubre estudio'+(extraDom?', solo domicilio':''); }
+    else if(regla.cubreBase==='DIFERENCIAL' && regla.nombre.toUpperCase().includes('IOMA')){ monto=PRECIOS.ioma+extraDom; txt='IOMA: diferencial'+(extraDom?' + domicilio':''); }
+    else if(regla.cubreBase==='DIFERENCIAL'){ txt='A confirmar: '+regla.nombre+' cobra un diferencial'; }
+    else if(regla.cubreBase==='NADA'){ monto=base+extraDom; txt=regla.nombre+': '+(horasSel===6?'6 horas':'2 horas')+(extraDom?' + domicilio':''); }
+    else { txt='A confirmar según tu obra social'; }
+  }
   document.getElementById('monto').innerHTML=
     (monto!==null?'💰 <b>Debés pagar: $'+monto.toLocaleString('es-AR')+'</b> - '+txt:'💰 <b>'+txt+'</b>')
     +'<br><span style="color:#00E676">✅ Se puede transferir</span><br>Alias: <b style="font-size:18px">sebijim71</b><br><small>Guardá el comprobante y mostralo la noche del estudio.</small>';
@@ -243,20 +296,20 @@ window.reservar=async()=>{
   let nombre=document.getElementById('nombre').value.trim();
   let dni=soloNumeros(document.getElementById('dni').value);
   let tel=document.getElementById('telefono').value.trim();
-  let os=document.getElementById('obra').value.trim()||'PARTICULAR';
+  let os=obraFinal();
   let diag=diagnosticoFinal()||(pacienteExistente?pacienteExistente.diagnostico||'':'');
   if(!estudioSel) return alert('Elegí qué estudio necesitás, o entrá con tu DNI');
   if(!esEEG() && !diag) return alert('Elegí tu diagnóstico');
   if(diagSel==='OTRA' && !diag) return alert('Escribí cuál es tu patología');
   if(!nombre||!tel) return alert('Poné nombre y celular');
   if(dni.length<7) return alert('Poné tu DNI sin puntos, así después entrás con YA TENGO TURNO');
+  if(!esEEG() && !os){ alert('Elegí tu obra social. Si no está en la lista, poné OTRA y escribí cuál es.'); document.getElementById('obra').scrollIntoView({behavior:'smooth'}); return; }
   if(!fechaSel||!horaSel) return alert('Elegí día y horario');
   if(!ordenData){ alert('📄 Tenés que subir la foto de la orden médica'); document.getElementById('ordenBox').scrollIntoView({behavior:'smooth'}); return; }
   if(bloqueos.some(b=>b.fecha===fechaSel) && (!pacienteExistente||fechaSel!==pacienteExistente.fecha)) return alert('Ese día se acaba de bloquear, elegí otro');
   let tipo=esEEG()?'EEG':horasSel===6?(esDom()?'PSG_RESPIRATORIO 6hs DOMICILIO':'PSG_RESPIRATORIO 6hs'):(esDom()?'PSG_BASAL 2hs DOMICILIO':'PSG_BASAL 2hs');
   if(esEEG()) os='PARTICULAR';
   let btn=document.getElementById('btnReservar'); btn.disabled=true; btn.textContent='⏳ Guardando...';
-  // Si escribió una patología nueva, se agrega sola a la lista
   if(diagSel==='OTRA') diag=await asegurarDiagnostico(diag);
   let datos={
     nombre_paciente:nombre, dni:dni, telefono:tel, diagnostico:diag, obra_social:os,
@@ -282,7 +335,7 @@ function pintarDiagnosticos(){
   DIAG_6HS.forEach(d=>{ let b=document.createElement('button'); b.className='diag d6'+(diagSel===d?' sel':''); b.innerHTML=d+'<small>6 horas</small>'; b.onclick=()=>elegirDiag(d,6,b); cont.appendChild(b); });
   let b=document.createElement('button'); b.className='diag d6'+(diagSel==='OTRA'?' sel':''); b.innerHTML='Otra patología que no está<small>Escribila - 6 horas a evaluar</small>'; b.onclick=()=>elegirDiag('OTRA',6,b); cont.appendChild(b);
 }
-pintarDiagnosticos(); actualizarInfo(); cargarDiagnosticos();
+pintarDiagnosticos(); pintarObras(); actualizarInfo(); cargarDiagnosticos(); cargarObrasYPrecios();
 onSnapshot(doc(db,"config_senda","diagnosticos"),s=>{
   if(s.exists()){
     let d=s.data();
@@ -290,6 +343,12 @@ onSnapshot(doc(db,"config_senda","diagnosticos"),s=>{
     if(d.lista6 && d.lista6.length) DIAG_6HS=d.lista6;
     pintarDiagnosticos();
   }
+});
+onSnapshot(doc(db,"config_senda","obras_sociales"),s=>{
+  if(s.exists()&&s.data().lista&&s.data().lista.length){ OBRAS=s.data().lista; pintarObras(); }
+});
+onSnapshot(doc(db,"config_senda","precios"),s=>{
+  if(s.exists()){ PRECIOS={...PRECIOS,...s.data()}; actualizarMonto(); }
 });
 onSnapshot(collection(db,"pacientes_senda"),s=>{pacientes=[];s.forEach(d=>pacientes.push({id:d.id,...d.data()})); mostrarDias();});
 onSnapshot(collection(db,"bloqueos_senda"),s=>{bloqueos=[];s.forEach(d=>bloqueos.push({id:d.id,...d.data()})); mostrarDias();});
@@ -370,10 +429,12 @@ input,select{width:100%;background:#071224;color:#fff;border:2px solid #2A4A73;b
 <label>DNI</label><input id="dni" inputmode="numeric" placeholder="Sin puntos, ej: 30123456">
 <label>Celular WhatsApp</label><input id="telefono" placeholder="Ej: 221 555 1234">
 <label>Obra social</label>
-<select id="obra" onchange="actualizarMonto()">
-<option value="">Elegí tu obra social</option>
-<option>PARTICULAR</option><option>IOMA</option><option>OSDE</option><option>OSPE</option><option>OSPRERA</option><option>OTRA</option>
-</select>
+<select id="obra" onchange="cambioObra()"></select>
+<div id="otraObraBox" style="display:none">
+<label>✏️ ¿Cuál es tu obra social?</label>
+<input id="otraObra" placeholder="Ej: SWISS MEDICAL" oninput="actualizarMonto()">
+<small style="color:#FFD700">El monto te lo confirmamos por WhatsApp según tu obra social.</small>
+</div>
 <div id="ordenBox" style="background:#071224;border:2px dashed #FFD700;border-radius:14px;padding:14px;margin-top:16px">
 <label style="color:#FFD700;font-size:14px;margin-top:0">📄 5. SUBÍ LA ORDEN MÉDICA *</label>
 <p style="font-size:12px;color:#9FB3D8;margin:4px 0 10px">Sacale una foto a la orden o subí el PDF. Sin orden no se puede confirmar el turno.</p>
