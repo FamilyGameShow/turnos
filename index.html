@@ -1,35 +1,53 @@
-<!DOCTYPE html><html lang="es" class="notranslate" translate="no"><head><meta charset="UTF-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>SENDA - Inicio</title>
+<!DOCTYPE html><html lang="es" class="notranslate" translate="no"><head><meta charset="UTF-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENDA - Inicio</title>
 <style>
-*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:16px}
-.box{max-width:520px;margin:0 auto}
-h1{color:#00E676;text-align:center;font-size:22px;margin:6px 0}
-.sub{text-align:center;color:#9FB3A8;font-size:12px;line-height:1.4}
-.seccion{margin:18px 0 8px;font-size:12px;font-weight:900;letter-spacing:1px;color:#9FB3A8}
-a{display:block;padding:16px;margin:8px 0;border-radius:16px;color:#fff;text-decoration:none;font-weight:900;text-align:left;border:2px solid #25332C;background:#151F1B}
-a small{display:block;font-weight:400;font-size:12px;color:#9FB3A8;margin-top:4px}
-a.paciente{border-color:#00E676;background:#0E3B22}
-a.fito{border-color:#38BDF8;background:#0A1A2E}
-a.sabrina{border-color:#E879F9;background:#2A0A2E}
-a.tecnicos{border-color:#FFD700;background:#3B2E00;color:#FFD700}
-a.tecnicosM{border-color:#E879F9;background:#2A0A2E;color:#E879F9}
-a.admin{border-color:#FF8A00;background:#3B1A00}
-a.dueno{border-color:#00E676;background:#0A2E1F}
-a.gris{border-color:#25332C}
-.badge{display:inline-block;padding:3px 8px;border-radius:20px;font-size:10px;font-weight:900;margin-left:6px;vertical-align:middle}
+*{box-sizing:border-box;font-family:system-ui}
+body{background:#050B18;color:#fff;margin:0;padding:16px}
+.box{max-width:560px;margin:0 auto}
+.header{background:#0A1428;border:2px solid #1E3A5F;border-radius:18px;padding:20px;text-align:center}
+.header h1{margin:0;font-size:28px}
+.header p{margin:4px 0 0;color:#7DD3FC;font-weight:700}
+.titulo{color:#9FB3D8;font-weight:900;letter-spacing:1px;font-size:12px;margin:22px 0 8px}
+a.btn{display:block;text-decoration:none;text-align:center;padding:18px 14px;border-radius:16px;font-weight:900;font-size:17px;margin:8px 0;border:2px solid #2A4A73;background:#0D2142;color:#fff;line-height:1.3}
+a.btn small{display:block;font-weight:400;font-size:12px;color:#9FB3D8;margin-top:3px}
+a.verde{background:#00E676;color:#000;border-color:#00E676}
+a.verde small{color:#064E2B}
+a.wa{background:#25D366;color:#000;border-color:#25D366}
+a.wa small{color:#064E2B}
+a.amar{background:#FFD700;color:#000;border-color:#FFD700}
+a.amar small{color:#5C4A00}
+a.rosa{background:#2A0A2E;color:#E879F9;border-color:#E879F9}
+a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
+.grilla{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grilla a.btn{margin:0}
 </style></head><body><div class="box">
-<h1>🌙 SENDA COMUNIDAD</h1>
-<p class="sub">Turnos Lun - Mar - Jue Noche<br>Lunes 03hs = lunes noche, madrugada del martes<br>No hay Viernes</p>
-<div class="seccion">📱 PARA PACIENTES - Este link es el que mandás por WhatsApp</div>
-<a href="turno.html" class="paciente">📱 PEDIR TURNO <span class="badge" style="background:#00E676;color:#000">PACIENTE</span><small>Sacar turno, elegir día / hora, llenar ficha. Único link que le pasás al paciente.</small></a>
-<div class="seccion">👨‍⚕️ EQUIPO QUE INFORMA - Fito y Sabrina entran acá</div>
-<a href="informes.html" class="fito">🔵 INFORMES - FITO <span class="badge" style="background:#38BDF8;color:#000">FITO</span><small>Solo tus estudios neurológicos / EEG + los que son FITO Y SABRINA.</small></a>
-<a href="informes.html" class="sabrina">🟣 INFORMES - SABRINA <span class="badge" style="background:#E879F9;color:#000">SABRINA</span><small>Solo tus estudios respiratorios + los que son FITO Y SABRINA.</small></a>
-<div class="seccion">🧑‍🔧 TÉCNICOS - Cada uno ve solo sus pacientes</div>
-<a href="admin_turnos.html?tecnico=SEBA" class="tecnicos">🧑‍🔧 TÉCNICOS - SEBA</a>
-<a href="admin_turnos.html?tecnico=MARIELA" class="tecnicosM">👩‍🔧 TÉCNICOS - MARIELA</a>
-<a href="admin_turnos.html" class="gris">👁 VER TODOS - Solo Seba / Dueño</a>
-<a href="admin_turnos.html" class="admin">🗂️ ADMINISTRATIVO - AGENDA + HECHOS</a><a href="lista_mensual.html" class="gris">📊 LISTA MENSUAL <small>Totales del mes por obra social.</small></a>
-<div class="seccion">👑 DUEÑO / DIRECCIÓN - Solo vos y Díaz Basanta</div>
-<a href="estadisticas.html" class="dueno">📊 ESTADÍSTICAS - DUEÑO <span class="badge" style="background:#00E676;color:#000">DÍAZ BASANTA</span><small>Sin nombres, solo números: por mes, por IOMA / OSDE / PARTICULAR, hechos, entregados. Lista HECHOS para imprimir / exportar.</small></a>
-<div style="background:#FEF3C7;color:#92400E;padding:10px;border-radius:10px;margin-top:18px;font-size:12px;text-align:center">Si ves "enviar" es el traductor de Chrome. Desactivalo o usá este índice con notranslate.<br><br><b>Regla:</b> Fito y Sabrina solo INFORMES. Seba y Mariela solo su botón de TÉCNICOS. Nadie más toca precios.</div>
-</div></body></html>
+
+<div class="header"><h1>🌙 SENDA</h1><p>PSG NOC • La Plata</p></div>
+
+<p class="titulo">PARA MANDARLE AL PACIENTE</p>
+<a class="btn wa" href="#" onclick="mandarLink();return false">💬 MANDAR LINK DE TURNOS<small>Abre WhatsApp con el mensaje ya escrito, elegís a quién</small></a>
+<a class="btn" href="qr.html">📷 QR PARA IMPRIMIR<small>Cartel para el consultorio y recepción</small></a>
+
+<p class="titulo">PACIENTES</p>
+<a class="btn verde" href="turno.html">🌙 SACAR TURNO<small>EEG, Polisomnografía o Domicilio</small></a>
+<a class="btn" href="turno.html">✅ YA TENGO TURNO<small>Entrá con tu DNI, completá tus datos o cambiá el día</small></a>
+
+<p class="titulo">EQUIPO SENDA</p>
+<a class="btn amar" href="admin_turnos.html">👑 AGENDA - SEBA<small>Ves todos los pacientes, bloqueás y habilitás días</small></a>
+<div class="grilla">
+<a class="btn rosa" href="admin_turnos.html?tecnico=MARIELA">👩‍🔧 MARIELA<small>Solo tus estudios</small></a>
+<a class="btn" href="admin_turnos.html?tecnico=SEBA">🧑‍🔧 SEBA<small>Solo tus estudios</small></a>
+</div>
+<a class="btn celeste" href="informes.html">📄 INFORMES - FITO Y SABRINA<small>Estudios para informar</small></a>
+<div class="grilla">
+<a class="btn" href="admin_turnos.html">📋 ADMINISTRACIÓN<small>Agenda y lista de hechos</small></a>
+<a class="btn" href="estadisticas.html">📊 DÍAZ<small>Estadísticas</small></a>
+</div>
+
+</div>
+<script>
+function mandarLink(){
+  let texto="Hola! Soy Seba de SENDA 🌙\n\nPara sacar turno entrá acá:\nhttps://familygameshow.github.io/turnos/turno.html\n\nElegís el estudio, tu diagnóstico, el día que te quede cómodo y subís la foto de la orden.\n\nSi ya te dimos un turno, entrá al mismo link, tocá ✅ YA TENGO TURNO y poné tu DNI.\n\nCualquier duda me escribís por acá. Gracias!";
+  window.open("https://wa.me/?text="+encodeURIComponent(texto),"_blank");
+}
+</script>
+</body></html>
