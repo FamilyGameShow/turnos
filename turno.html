@@ -55,7 +55,7 @@ function actualizarInfo(){
   if(esEEG()) el.innerHTML='🧠 <b>EEG - Solo Jueves</b><br>Primero se toma el turno de las 22hs. El de las 21hs se habilita después.<br><b>EEG solo particular.</b>';
   else if(esDom() && horasSel) el.innerHTML='🏠 <b>Domicilio de '+(horasSel===6?'6':'2')+' horas - Solo Domingos</b><br>'+(diagSel==='OTRA'?'Otra patología (a evaluar por Seba)':diagSel)+'<br>Horario <b>A CONVENIR</b>. Un solo domicilio por domingo.';
   else if(horasSel===2) el.innerHTML='🌙 <b>Polisomnografía de 2 horas</b> - '+diagSel+'<br>Lunes, Martes y Jueves: 21hs, 23hs, 01hs y 03hs';
-  else if(horasSel===6) el.innerHTML='🌙 <b>Polisomnografía de 6 horas</b> - '+(diagSel==='OTRA'?'Otra patología (a evaluar por Seba)':diagSel)+'<br>Lunes, Martes, Jueves y Domingo: <b>solo 23hs</b>. Ocupa toda la noche.';
+  else if(horasSel===6) el.innerHTML='🌙 <b>Polisomnografía de 6 horas</b> - '+(diagSel==='OTRA'?'Otra patología (a evaluar por Seba)':diagSel)+'<br>Lunes, Martes y Jueves: <b>solo 23hs</b>. Puede ir después de uno de 2hs de las 21hs.';
   else if(estudioSel==='DOMICILIO') el.innerHTML='🏠 <b>Domicilio - Solo Domingos</b><br>👆 Ahora elegí tu diagnóstico';
   else if(estudioSel) el.innerHTML='👆 Ahora elegí tu diagnóstico';
   else el.innerHTML='👆 Primero elegí qué estudio necesitás';
@@ -81,16 +81,18 @@ window.actualizarMonto=()=>{
 function horariosDisponibles(fechaISO,dow){
   if(bloqueos.some(b=>b.fecha===fechaISO)) return [];
   let hab=habilitaciones.some(h=>h.fecha===fechaISO);
-  let pacs=pacientes.filter(p=>p.fecha===fechaISO && activo(p));
+  // Pacientes de SENDA esa noche, sin contar domicilios (el domicilio va aparte)
+  let pacs=pacientes.filter(p=>p.fecha===fechaISO && activo(p) && !esDomPac(p));
+  let doms=pacientes.filter(p=>p.fecha===fechaISO && activo(p) && esDomPac(p));
+
   if(esDom()){
-    if(dow!==0) return []; // DOMICILIO SOLO DOMINGOS, ni habilitado otro día
-    if(pacs.some(esDomPac)) return []; // un solo domicilio por domingo
-    if(pacs.some(es6hs)) return [];
+    if(dow!==0) return []; // SOLO DOMINGOS
+    if(doms.length>0) return []; // un solo domicilio por domingo, nada más lo bloquea
     return ['A CONVENIR'];
   }
-  if(pacs.some(es6hs)) return [];
   if(esEEG()){
     if(dow!==4 && !hab) return [];
+    if(pacs.some(es6hs)) return [];
     let ocupado22=pacs.some(p=>esEEGpac(p)&&p.hora==='22hs');
     let ocupado21=pacs.some(p=>esEEGpac(p)&&p.hora==='21hs');
     if(!ocupado22) return ['22hs'];
@@ -98,13 +100,21 @@ function horariosDisponibles(fechaISO,dow){
     return [];
   }
   if(horasSel===6){
-    if(![1,2,4].includes(dow) && !hab) return []; // en SENDA ya no domingo, domingo es domicilio
-    if(pacs.length>0) return [];
+    if(![1,2,4].includes(dow) && !hab) return [];
+    // Entra aunque haya uno de 2hs a las 21hs (termina 23hs) o un EEG 21/22hs.
+    // No entra si ya hay alguien a las 23, 01 o 03, o ya hay un 6hs.
+    if(pacs.some(p=>es6hs(p) || ['23hs','01hs','03hs'].includes(p.hora))) return [];
     return ['23hs'];
   }
   if(horasSel===2){
     if(![1,2,4].includes(dow) && !hab) return [];
+    if(pacs.some(es6hs)){
+      // Con un 6hs de 23 a 05, solo queda libre el de las 21hs
+      return pacs.some(p=>p.hora==='21hs') ? [] : ['21hs'];
+    }
     let ocupadas=pacs.map(p=>p.hora);
+    // Jueves con EEG 22hs tomado, el 21hs queda reservado para el segundo EEG
+    if(dow===4 && pacs.some(p=>esEEGpac(p)&&p.hora==='22hs')) ocupadas.push('21hs');
     return ['21hs','23hs','01hs','03hs'].filter(h=>!ocupadas.includes(h));
   }
   return [];
@@ -141,7 +151,6 @@ function mostrarHorarios(hs){
   });
   if(hs.length===1){ horaSel=hs[0]; cont.querySelector('.horaBtn').classList.add('sel'); }
 }
-
 window.leerOrden=(input)=>{
   let f=input.files[0]; if(!f) return;
   let msg=document.getElementById('ordenMsg');
@@ -164,7 +173,6 @@ window.leerOrden=(input)=>{
   img.onerror=()=>{ msg.innerHTML='❌ No se pudo leer la foto, probá con otra'; };
   img.src=url;
 };
-
 window.reservar=async()=>{
   let nombre=document.getElementById('nombre').value.trim();
   let tel=document.getElementById('telefono').value.trim();
