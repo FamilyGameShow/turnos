@@ -4,13 +4,12 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase
 import {getFirestore,collection,doc,addDoc,updateDoc,onSnapshot,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
+const WHATSAPP_SENDA="5492215983871";
 
 let DIAG_2HS=["Ausencias","Epilepsia","Bruxismo - Rechina los dientes","Enuresis - Se hace pis de noche","Cefalea","TEA","TDAH"];
 let DIAG_6HS=["Ronquidos","Apnea del sueño","Se corta la respiración","Ahogo nocturno","Somnolencia diurna","Hipertensión","Obesidad / Sobrepeso","Insomnio - No puedo dormir","Me despierto muchas veces","Somnolencia diurna - Me duermo de dia","Sonambulismo","Terrores nocturnos","Movimientos de piernas"];
-// Obras sociales iniciales. Después se leen de Firebase, las mismas del admin.
 let OBRAS=[{nombre:'PARTICULAR',cubreBase:'NADA',cubreDom:'NO'},{nombre:'IOMA',cubreBase:'DIFERENCIAL',cubreDom:'NO'},{nombre:'OSDE',cubreBase:'TODO',cubreDom:'SI'},{nombre:'OSPE',cubreBase:'TODO',cubreDom:'NO'},{nombre:'OSPRERA',cubreBase:'NADA',cubreDom:'NO'}];
 let PRECIOS={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000};
-
 let pacientes=[], bloqueos=[], habilitaciones=[];
 let estudioSel='', diagSel='', horasSel=0, fechaSel='', horaSel='', ordenData='';
 let pacienteExistente=null;
@@ -25,16 +24,24 @@ function esEEG(){return estudioSel==='EEG';}
 function esDom(){return estudioSel==='DOMICILIO';}
 function soloNumeros(s){return (s||'').replace(/\D/g,'');}
 
-// ===== DIAGNÓSTICOS =====
+function mostrarAvisoWhatsApp(titulo,texto){
+  let box=document.getElementById('avisoBox');
+  box.style.display='block';
+  box.innerHTML='<p style="font-size:18px;font-weight:900;margin:0 0 8px">'+titulo+'</p>'
+    +'<p style="font-size:13px;color:#C8E6C9">Tocá el botón verde para avisarnos por WhatsApp, así te confirmamos más rápido.</p>'
+    +'<a href="https://wa.me/'+WHATSAPP_SENDA+'?text='+encodeURIComponent(texto)+'" target="_blank" style="display:block;text-align:center;background:#25D366;color:#000;padding:18px;border-radius:14px;font-weight:900;font-size:17px;text-decoration:none">💬 AVISAR A SENDA POR WHATSAPP</a>'
+    +'<button onclick="location.reload()" style="width:100%;background:#25332C;color:#fff;border:0;padding:12px;border-radius:12px;font-weight:900;margin-top:8px;cursor:pointer">Cerrar</button>';
+  box.scrollIntoView({behavior:'smooth'});
+}
+
 async function cargarDiagnosticos(){
   try{
     let snap=await getDoc(doc(db,"config_senda","diagnosticos"));
     if(snap.exists()){
-      let d=snap.data();
-      if(d.lista2 && d.lista2.length) DIAG_2HS=d.lista2;
-      if(d.lista6 && d.lista6.length) DIAG_6HS=d.lista6;
+      if(snap.data().lista2 && snap.data().lista2.length) DIAG_2HS=snap.data().lista2;
+      if(snap.data().lista6 && snap.data().lista6.length) DIAG_6HS=snap.data().lista6;
     }
-  }catch(e){ console.log(e); }
+  }catch(e){}
   pintarDiagnosticos();
 }
 async function asegurarDiagnostico(nombre){
@@ -50,27 +57,23 @@ async function asegurarDiagnostico(nombre){
       await setDoc(ref,{lista2:lista2,lista6:lista6});
       DIAG_2HS=lista2; DIAG_6HS=lista6;
     }
-  }catch(e){ console.log(e); }
+  }catch(e){}
   return nombre;
 }
-
-// ===== OBRAS SOCIALES Y PRECIOS: los mismos del admin =====
 async function cargarObrasYPrecios(){
   try{
     let snap=await getDoc(doc(db,"config_senda","obras_sociales"));
     if(snap.exists()&&snap.data().lista&&snap.data().lista.length) OBRAS=snap.data().lista;
     let snapP=await getDoc(doc(db,"config_senda","precios"));
     if(snapP.exists()) PRECIOS={...PRECIOS,...snapP.data()};
-  }catch(e){ console.log(e); }
+  }catch(e){}
   pintarObras();
 }
 function pintarObras(){
   let sel=document.getElementById('obra'); if(!sel) return;
   let actual=sel.value;
   let otraTxt=document.getElementById('otraObra').value;
-  sel.innerHTML='<option value="">Elegí tu obra social</option>'
-    +OBRAS.map(o=>`<option>${o.nombre}</option>`).join('')
-    +'<option value="OTRA">OTRA</option>';
+  sel.innerHTML='<option value="">Elegí tu obra social</option>'+OBRAS.map(o=>`<option>${o.nombre}</option>`).join('')+'<option value="OTRA">OTRA</option>';
   if(actual && [...sel.options].some(o=>o.value===actual)) sel.value=actual;
   document.getElementById('otraObra').value=otraTxt;
   document.getElementById('otraObraBox').style.display=sel.value==='OTRA'?'block':'none';
@@ -92,17 +95,12 @@ function buscarReglaOS(nombre){
   return OBRAS.find(o=>nombre.includes(o.nombre.toUpperCase()));
 }
 
-// ===== YA TENGO TURNO =====
 window.entrarConDNI=()=>{
   let dni=soloNumeros(document.getElementById('dniIngreso').value);
   let msg=document.getElementById('dniMsg');
   if(dni.length<7){ msg.innerHTML='⚠️ Poné tu DNI sin puntos'; return; }
-  let encontrados=pacientes.filter(p=>soloNumeros(p.dni)===dni && activo(p))
-    .sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
-  if(encontrados.length===0){
-    msg.innerHTML='❌ No encontramos un turno con ese DNI. Revisá el número o pedí turno nuevo abajo.';
-    return;
-  }
+  let encontrados=pacientes.filter(p=>soloNumeros(p.dni)===dni && activo(p)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+  if(encontrados.length===0){ msg.innerHTML='❌ No encontramos un turno con ese DNI. Revisá el número o pedí turno nuevo abajo.'; return; }
   let p=encontrados[0];
   pacienteExistente=p;
   estudioSel=esEEGpac(p)?'EEG':esDomPac(p)?'DOMICILIO':'POLISOMNOGRAFIA';
@@ -119,19 +117,26 @@ window.entrarConDNI=()=>{
   document.getElementById('telefono').value=p.telefono||'';
   let os=(p.obra_social||'').toUpperCase();
   let sel=document.getElementById('obra');
-  if(os && [...sel.options].some(o=>o.value===os)){
-    sel.value=os; document.getElementById('otraObra').value='';
-  }else if(os){
-    sel.value='OTRA'; document.getElementById('otraObra').value=os;
-  }else{
-    sel.value=''; document.getElementById('otraObra').value='';
-  }
+  if(os && [...sel.options].some(o=>o.value===os)){ sel.value=os; document.getElementById('otraObra').value=''; }
+  else if(os){ sel.value='OTRA'; document.getElementById('otraObra').value=os; }
+  else{ sel.value=''; document.getElementById('otraObra').value=''; }
   document.getElementById('otraObraBox').style.display=sel.value==='OTRA'?'block':'none';
   if(ordenData) document.getElementById('ordenMsg').innerHTML='✅ Ya tenés la orden cargada. Podés subir otra si querés cambiarla.';
   document.getElementById('btnReservar').textContent='💾 GUARDAR MIS DATOS';
+  document.getElementById('cancelarBox').style.display='block';
   msg.innerHTML='✅ <b>Hola '+(p.nombre_paciente||'')+'</b><br>Tu turno: <b>'+p.fecha+' - '+p.hora+'</b><br>'+(p.tipo_estudio||'')+(p.diagnostico?' - '+p.diagnostico:'')+'<br><small>Completá lo que falta abajo y tocá GUARDAR. Si querés otro día, elegilo en el paso 3.</small>';
   actualizarInfo(); mostrarDias();
   document.getElementById('pasoDatos').scrollIntoView({behavior:'smooth'});
+};
+window.cancelarTurno=async()=>{
+  if(!pacienteExistente) return;
+  let p=pacienteExistente;
+  if(!confirm('¿Seguro que querés cancelar tu turno del '+p.fecha+' a las '+p.hora+'?')) return;
+  if(!confirm('Esta acción libera tu lugar para otro paciente. ¿Cancelás igual?')) return;
+  await updateDoc(doc(db,"pacientes_senda",p.id),{estado:'CANCELADO',cancelado_por:'PACIENTE',fecha_cancelacion:new Date().toISOString()});
+  document.getElementById('cancelarBox').style.display='none';
+  let texto='❌ CANCELÉ MI TURNO - SENDA\n\n'+(p.nombre_paciente||'')+' - DNI '+(p.dni||'')+'\n📅 Era el '+p.fecha+' - '+p.hora+'\n🧪 '+(p.tipo_estudio||'')+' - '+(p.diagnostico||'');
+  mostrarAvisoWhatsApp('❌ Turno cancelado',texto);
 };
 
 window.elegirEstudio=(est,btn)=>{
@@ -171,7 +176,7 @@ function actualizarInfo(){
   if(esEEG()) el.innerHTML='🧠 <b>EEG - Solo Jueves</b><br>Primero se toma el turno de las 22hs. El de las 21hs se habilita después.<br><b>EEG solo particular.</b>';
   else if(esDom() && horasSel) el.innerHTML='🏠 <b>Domicilio de '+(horasSel===6?'6':'2')+' horas - Solo Domingos</b><br>'+(diagSel==='OTRA'?'Otra patología (a evaluar por Seba)':diagSel)+'<br>Horario <b>A CONVENIR</b>. Un solo domicilio por domingo.';
   else if(horasSel===2) el.innerHTML='🌙 <b>Polisomnografía de 2 horas</b> - '+diagSel+'<br>Lunes, Martes y Jueves: 21hs, 23hs, 01hs y 03hs';
-  else if(horasSel===6) el.innerHTML='🌙 <b>Polisomnografía de 6 horas</b> - '+(diagSel==='OTRA'?'Otra patología (a evaluar por Seba)':diagSel)+'<br>Lunes, Martes y Jueves: <b>solo 23hs</b>. Puede ir después de uno de 2hs de las 21hs.';
+  else if(horasSel===6) el.innerHTML='🌙 <b>Polisomnografía de 6 horas</b> - '+(diagSel==='OTRA'?'Otra patología (a evaluar por Seba)':diagSel)+'<br>Lunes, Martes y Jueves: <b>solo 23hs</b>.';
   else if(estudioSel==='DOMICILIO') el.innerHTML='🏠 <b>Domicilio - Solo Domingos</b><br>👆 Ahora elegí tu diagnóstico';
   else if(estudioSel) el.innerHTML='👆 Ahora elegí tu diagnóstico';
   else el.innerHTML='👆 Primero elegí qué estudio necesitás, o entrá con tu DNI si ya tenés turno';
@@ -205,11 +210,7 @@ function horariosDisponibles(fechaISO,dow){
   let otros=pacientes.filter(p=>activo(p) && (!pacienteExistente || p.id!==pacienteExistente.id));
   let pacs=otros.filter(p=>p.fecha===fechaISO && !esDomPac(p));
   let doms=otros.filter(p=>p.fecha===fechaISO && esDomPac(p));
-  if(esDom()){
-    if(dow!==0) return [];
-    if(doms.length>0) return [];
-    return ['A CONVENIR'];
-  }
+  if(esDom()){ if(dow!==0) return []; if(doms.length>0) return []; return ['A CONVENIR']; }
   if(esEEG()){
     if(dow!==4 && !hab) return [];
     if(pacs.some(es6hs)) return [];
@@ -302,8 +303,8 @@ window.reservar=async()=>{
   if(!esEEG() && !diag) return alert('Elegí tu diagnóstico');
   if(diagSel==='OTRA' && !diag) return alert('Escribí cuál es tu patología');
   if(!nombre||!tel) return alert('Poné nombre y celular');
-  if(dni.length<7) return alert('Poné tu DNI sin puntos, así después entrás con YA TENGO TURNO');
-  if(!esEEG() && !os){ alert('Elegí tu obra social. Si no está en la lista, poné OTRA y escribí cuál es.'); document.getElementById('obra').scrollIntoView({behavior:'smooth'}); return; }
+  if(dni.length<7) return alert('Poné tu DNI sin puntos');
+  if(!esEEG() && !os){ alert('Elegí tu obra social. Si no está, poné OTRA y escribí cuál es.'); document.getElementById('obra').scrollIntoView({behavior:'smooth'}); return; }
   if(!fechaSel||!horaSel) return alert('Elegí día y horario');
   if(!ordenData){ alert('📄 Tenés que subir la foto de la orden médica'); document.getElementById('ordenBox').scrollIntoView({behavior:'smooth'}); return; }
   if(bloqueos.some(b=>b.fecha===fechaSel) && (!pacienteExistente||fechaSel!==pacienteExistente.fecha)) return alert('Ese día se acaba de bloquear, elegí otro');
@@ -311,22 +312,20 @@ window.reservar=async()=>{
   if(esEEG()) os='PARTICULAR';
   let btn=document.getElementById('btnReservar'); btn.disabled=true; btn.textContent='⏳ Guardando...';
   if(diagSel==='OTRA') diag=await asegurarDiagnostico(diag);
-  let datos={
-    nombre_paciente:nombre, dni:dni, telefono:tel, diagnostico:diag, obra_social:os,
-    fecha:fechaSel, hora:horaSel, tipo_estudio:tipo, horas:esEEG()?1:horasSel,
-    quien_informa:horasSel===6?'SABRINA':'FITO',
-    es_domicilio:esDom(), orden_foto:ordenData, orden_url:ordenData
-  };
+  let datos={nombre_paciente:nombre,dni:dni,telefono:tel,diagnostico:diag,obra_social:os,fecha:fechaSel,hora:horaSel,tipo_estudio:tipo,horas:esEEG()?1:horasSel,quien_informa:horasSel===6?'SABRINA':'FITO',es_domicilio:esDom(),orden_foto:ordenData,orden_url:ordenData};
   try{
     if(pacienteExistente){
       let cambioDia=fechaSel!==pacienteExistente.fecha||horaSel!==pacienteExistente.hora;
       await updateDoc(doc(db,"pacientes_senda",pacienteExistente.id),datos);
-      alert('✅ Datos guardados'+(cambioDia?'\n📅 Tu turno nuevo: '+fechaSel+' '+horaSel:'\nTu turno sigue: '+fechaSel+' '+horaSel)+'\nSi debés pagar, podés transferir al alias: sebijim71');
+      btn.disabled=false; btn.textContent='💾 GUARDAR MIS DATOS';
+      let texto=(cambioDia?'🔄 CAMBIÉ MI TURNO - SENDA':'✅ COMPLETÉ MIS DATOS - SENDA')+'\n\n'+nombre+' - DNI '+dni+'\n📅 '+fechaSel+' - '+horaSel+'\n🧪 '+tipo+' - '+diag+'\n🏥 '+os+'\n📄 Orden: ya la subí en la página';
+      mostrarAvisoWhatsApp(cambioDia?'🔄 Turno cambiado: '+fechaSel+' '+horaSel:'✅ Datos guardados',texto);
     }else{
       await addDoc(collection(db,"pacientes_senda"),{...datos,estado:'01 NUEVO',tecnico:'SEBA',fecha_creacion:new Date().toISOString()});
-      alert('✅ Turno pedido: '+fechaSel+' '+horaSel+'\nTe confirmamos por WhatsApp.\nPara ver o cambiar tu turno, entrá con tu DNI en YA TENGO TURNO.\nAlias para transferir: sebijim71');
+      btn.disabled=false; btn.textContent='✅ PEDIR TURNO';
+      let texto='🌙 TURNO NUEVO - SENDA\n\n'+nombre+' - DNI '+dni+'\n📅 '+fechaSel+' - '+horaSel+'\n🧪 '+tipo+' - '+diag+'\n🏥 '+os+'\n📱 '+tel+'\n📄 Orden: ya la subí en la página';
+      mostrarAvisoWhatsApp('✅ Turno pedido: '+fechaSel+' '+horaSel,texto);
     }
-    location.reload();
   }catch(e){ btn.disabled=false; btn.textContent=pacienteExistente?'💾 GUARDAR MIS DATOS':'✅ PEDIR TURNO'; alert('❌ No se pudo guardar: '+e.message); }
 };
 function pintarDiagnosticos(){
@@ -338,9 +337,8 @@ function pintarDiagnosticos(){
 pintarDiagnosticos(); pintarObras(); actualizarInfo(); cargarDiagnosticos(); cargarObrasYPrecios();
 onSnapshot(doc(db,"config_senda","diagnosticos"),s=>{
   if(s.exists()){
-    let d=s.data();
-    if(d.lista2 && d.lista2.length) DIAG_2HS=d.lista2;
-    if(d.lista6 && d.lista6.length) DIAG_6HS=d.lista6;
+    if(s.data().lista2 && s.data().lista2.length) DIAG_2HS=s.data().lista2;
+    if(s.data().lista6 && s.data().lista6.length) DIAG_6HS=s.data().lista6;
     pintarDiagnosticos();
   }
 });
@@ -381,20 +379,20 @@ input,select{width:100%;background:#071224;color:#fff;border:2px solid #2A4A73;b
 .btn{width:100%;background:#00E676;color:#000;border:0;padding:16px;border-radius:14px;font-weight:900;margin-top:14px;cursor:pointer;font-size:16px}
 .btn:disabled{opacity:.5}
 </style></head><body><div class="box">
-
 <div class="header"><h1>🌙 SENDA - Sacar Turno</h1><p>PSG NOC • La Plata</p></div>
 <div class="barra"><div></div></div>
-
 <div class="card" style="border-color:#00E676;background:#0A2E1F">
 <p class="paso">✅ YA TENGO TURNO</p>
-<p style="font-size:13px;color:#C8E6C9;margin-top:0">¿Ya te dimos un turno? Poné tu DNI y completá tus datos, subí la orden o cambiá el día.</p>
+<p style="font-size:13px;color:#C8E6C9;margin-top:0">¿Ya te dimos un turno? Poné tu DNI y completá tus datos, subí la orden, cambiá el día o cancelalo.</p>
 <div style="display:flex;gap:8px">
 <input id="dniIngreso" inputmode="numeric" placeholder="Tu DNI sin puntos" style="flex:1" onkeydown="if(event.key==='Enter')entrarConDNI()">
 <button onclick="entrarConDNI()" style="background:#00E676;color:#000;border:0;border-radius:12px;padding:0 20px;font-weight:900;cursor:pointer">ENTRAR</button>
 </div>
 <div id="dniMsg" style="font-size:13px;margin-top:10px"></div>
+<div id="cancelarBox" style="display:none;margin-top:12px">
+<button onclick="cancelarTurno()" style="width:100%;background:#EF4444;color:#fff;border:0;padding:14px;border-radius:12px;font-weight:900;cursor:pointer">❌ CANCELAR MI TURNO</button>
 </div>
-
+</div>
 <div class="card">
 <p class="paso">1. ¿QUE ESTUDIO NECESITAS?</p>
 <div class="estudios">
@@ -403,7 +401,6 @@ input,select{width:100%;background:#071224;color:#fff;border:2px solid #2A4A73;b
 <button class="estudio" id="est_DOMICILIO" onclick="elegirEstudio('DOMICILIO',this)"><span>🏠</span>DOMICILIO<br><small>Solo domingos</small></button>
 </div>
 </div>
-
 <div class="card" id="pasoDiag" style="display:none">
 <p class="paso">2. ¿CUÁL ES TU DIAGNÓSTICO / MOTIVO?</p>
 <p style="font-size:12px;color:#9FB3D8;margin-top:0">Los primeros son de 2 horas, los siguientes de 6 horas.</p>
@@ -414,15 +411,12 @@ input,select{width:100%;background:#071224;color:#fff;border:2px solid #2A4A73;b
 <small style="color:#FFD700">Se reserva como estudio de 6 horas hasta que Seba lo evalúe.</small>
 </div>
 </div>
-
 <div class="card" id="infoEstudio">👆 Primero elegí qué estudio necesitás</div>
-
 <div class="card" id="pasoDia" style="display:none">
 <p class="paso">3. ELEGÍ DÍA Y HORARIO</p>
 <div id="dias"></div>
 <div id="horarios"></div>
 </div>
-
 <div class="card" id="pasoDatos">
 <p class="paso">4. TUS DATOS</p>
 <label>Nombre y apellido</label><input id="nombre" placeholder="Ej: Juan Pérez">
@@ -442,8 +436,7 @@ input,select{width:100%;background:#071224;color:#fff;border:2px solid #2A4A73;b
 <div id="ordenMsg" style="font-size:13px;margin-top:8px;color:#FFD700">⚠️ Todavía no subiste la orden</div>
 </div>
 </div>
-
 <div class="card" style="border-color:#00E676" id="monto"></div>
-
 <button class="btn" id="btnReservar" onclick="reservar()">✅ PEDIR TURNO</button>
+<div class="card" id="avisoBox" style="display:none;border-color:#25D366;background:#0A2E1F"></div>
 </div></body></html>
