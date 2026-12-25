@@ -24,6 +24,18 @@ function esEEG(){return estudioSel==='EEG';}
 function esDom(){return estudioSel==='DOMICILIO';}
 function soloNumeros(s){return (s||'').replace(/\D/g,'');}
 
+// ===== LIMITE DE RESERVA: no se puede salir del mes =====
+// Recien en la ultima semana del mes se abre el mes siguiente.
+function limiteReserva(){
+  let hoy=new Date(); hoy.setHours(12,0,0,0);
+  let finEsteMes=new Date(hoy.getFullYear(),hoy.getMonth()+1,0,12,0,0,0);
+  let diasQueFaltan=Math.round((finEsteMes-hoy)/86400000);
+  if(diasQueFaltan<=7){
+    return new Date(hoy.getFullYear(),hoy.getMonth()+2,0,12,0,0,0);
+  }
+  return finEsteMes;
+}
+
 function mostrarAvisoWhatsApp(titulo,texto){
   let box=document.getElementById('avisoBox');
   box.style.display='block';
@@ -234,18 +246,43 @@ function horariosDisponibles(fechaISO,dow){
   }
   return [];
 }
+
+// ===== DIAS: de a una semana, sin salir del mes =====
+let semanaOffset=0, ultimaClaveDias='';
+window.diasSiguientes=()=>{ semanaOffset+=7; mostrarDias(); };
+window.diasAnteriores=()=>{ semanaOffset=Math.max(0,semanaOffset-7); mostrarDias(); };
+
 function mostrarDias(){
   let cont=document.getElementById('dias'); if(!cont) return;
+  let nav=document.getElementById('navDias');
   cont.innerHTML=''; document.getElementById('horarios').innerHTML='';
+  if(nav) nav.innerHTML='';
   if(!estudioSel || (!esEEG() && !horasSel)) return;
+
+  let clave=estudioSel+'_'+horasSel+'_'+diagSel;
+  if(clave!==ultimaClaveDias){ ultimaClaveDias=clave; semanaOffset=0; }
+
   let hoy=new Date(); hoy.setHours(12,0,0,0);
+  let limite=limiteReserva();
+
+  let desde=new Date(hoy); desde.setDate(hoy.getDate()+1+semanaOffset);
+  let hasta=new Date(desde); hasta.setDate(desde.getDate()+6);
+  if(hasta>limite) hasta=new Date(limite);
+
+  let haySiguiente=false;
+  let prueba=new Date(desde); prueba.setDate(desde.getDate()+7);
+  if(prueba<=limite) haySiguiente=true;
+
   let mostrados=0;
   let fechas=[];
   if(pacienteExistente && pacienteExistente.fecha) fechas.push(pacienteExistente.fecha);
-  for(let i=1;i<=70;i++){ let d=new Date(hoy); d.setDate(hoy.getDate()+i); fechas.push(iso(d)); }
+  for(let i=0;i<7;i++){
+    let d=new Date(desde); d.setDate(desde.getDate()+i);
+    if(d>hoy && d<=limite) fechas.push(iso(d));
+  }
   fechas=[...new Set(fechas)];
+
   for(let fISO of fechas){
-    if(mostrados>=14) break;
     let d=new Date(fISO+'T12:00:00');
     let hs=horariosDisponibles(fISO,d.getDay());
     if(pacienteExistente && fISO===pacienteExistente.fecha && !hs.includes(pacienteExistente.hora)) hs=[pacienteExistente.hora,...hs];
@@ -258,7 +295,26 @@ function mostrarDias(){
     cont.appendChild(b);
     if(fechaSel===fISO) mostrarHorarios(hs);
   }
-  if(mostrados===0) cont.innerHTML='<p>No hay días disponibles para este estudio. Escribinos por WhatsApp.</p>';
+
+  if(mostrados===0){
+    cont.innerHTML='<p style="grid-column:1/-1;text-align:center;color:#FFD700">No quedan lugares en estos días.'
+      +(haySiguiente?'<br>Tocá <b>Ver días siguientes</b> 👇':'<br>Escribinos por WhatsApp y te buscamos un lugar.')
+      +'</p>';
+  }
+
+  if(nav){
+    let fmt=d=>d.getDate()+'/'+(d.getMonth()+1);
+    let html='<p style="text-align:center;font-size:12px;color:#9FB3D8;margin:12px 0 6px">Mostrando del '+fmt(desde)+' al '+fmt(hasta)+'</p>';
+    html+='<div style="display:flex;gap:8px">';
+    if(semanaOffset>0) html+='<button onclick="diasAnteriores()" style="flex:1;background:#25332C;color:#fff;border:2px solid #2A4A73;padding:14px;border-radius:12px;font-weight:900;cursor:pointer">⬅️ Anteriores</button>';
+    if(haySiguiente) html+='<button onclick="diasSiguientes()" style="flex:2;background:#0D2142;color:#7DD3FC;border:2px solid #2A4A73;padding:14px;border-radius:12px;font-weight:900;cursor:pointer">¿No podés estos días? Ver siguientes ➡️</button>';
+    html+='</div>';
+    if(!haySiguiente){
+      html+='<p style="text-align:center;font-size:12px;color:#9FB3D8;margin-top:10px">¿Necesitás un turno para más adelante?<br>'
+        +'<a href="https://wa.me/'+WHATSAPP_SENDA+'?text='+encodeURIComponent('Hola SENDA, necesito un turno para más adelante')+'" target="_blank" style="color:#25D366;font-weight:900">💬 Escribinos por WhatsApp</a></p>';
+    }
+    nav.innerHTML=html;
+  }
 }
 function mostrarHorarios(hs){
   let cont=document.getElementById('horarios');
@@ -306,6 +362,7 @@ window.reservar=async()=>{
   if(dni.length<7) return alert('Poné tu DNI sin puntos');
   if(!esEEG() && !os){ alert('Elegí tu obra social. Si no está, poné OTRA y escribí cuál es.'); document.getElementById('obra').scrollIntoView({behavior:'smooth'}); return; }
   if(!fechaSel||!horaSel) return alert('Elegí día y horario');
+  if(fechaSel>iso(limiteReserva()) && (!pacienteExistente||fechaSel!==pacienteExistente.fecha)) return alert('Ese día todavía no está abierto para reservar. Escribinos por WhatsApp.');
   if(!ordenData){ alert('📄 Tenés que subir la foto de la orden médica'); document.getElementById('ordenBox').scrollIntoView({behavior:'smooth'}); return; }
   if(bloqueos.some(b=>b.fecha===fechaSel) && (!pacienteExistente||fechaSel!==pacienteExistente.fecha)) return alert('Ese día se acaba de bloquear, elegí otro');
   let tipo=esEEG()?'EEG':horasSel===6?(esDom()?'PSG_RESPIRATORIO 6hs DOMICILIO':'PSG_RESPIRATORIO 6hs'):(esDom()?'PSG_BASAL 2hs DOMICILIO':'PSG_BASAL 2hs');
@@ -415,6 +472,7 @@ input,select{width:100%;background:#071224;color:#fff;border:2px solid #2A4A73;b
 <div class="card" id="pasoDia" style="display:none">
 <p class="paso">3. ELEGÍ DÍA Y HORARIO</p>
 <div id="dias"></div>
+<div id="navDias"></div>
 <div id="horarios"></div>
 </div>
 <div class="card" id="pasoDatos">
