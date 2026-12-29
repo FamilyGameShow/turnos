@@ -7,8 +7,8 @@ body{background:#050B18;color:#fff;margin:0;padding:16px}
 .header h1{margin:0;font-size:28px}
 .header p{margin:4px 0 0;color:#7DD3FC;font-weight:700}
 .titulo{color:#9FB3D8;font-weight:900;letter-spacing:1px;font-size:12px;margin:22px 0 8px}
-a.btn{display:block;text-decoration:none;text-align:center;padding:18px 14px;border-radius:16px;font-weight:900;font-size:17px;margin:8px 0;border:2px solid #2A4A73;background:#0D2142;color:#fff;line-height:1.3}
-a.btn small{display:block;font-weight:400;font-size:12px;color:#9FB3D8;margin-top:3px}
+a.btn,button.btn{display:block;width:100%;text-decoration:none;text-align:center;padding:18px 14px;border-radius:16px;font-weight:900;font-size:17px;margin:8px 0;border:2px solid #2A4A73;background:#0D2142;color:#fff;line-height:1.3;cursor:pointer}
+a.btn small,button.btn small{display:block;font-weight:400;font-size:12px;color:#9FB3D8;margin-top:3px}
 a.verde{background:#00E676;color:#000;border-color:#00E676}
 a.verde small{color:#064E2B}
 a.wa{background:#25D366;color:#000;border-color:#25D366}
@@ -19,13 +19,33 @@ a.rosa{background:#2A0A2E;color:#E879F9;border-color:#E879F9}
 a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
 .grilla{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grilla a.btn{margin:0}
+#cartel{display:none;background:#fff;color:#000;border-radius:18px;padding:28px 20px;text-align:center;margin:8px 0}
+#cartel h2{margin:0;font-size:34px}
+#cartel p{margin:6px 0;color:#333;font-weight:700}
+#cartel img{width:280px;height:280px;margin:14px 0}
+#cartel .link{font-size:13px;color:#555;word-break:break-all}
+@media print{
+  body{background:#fff;padding:0}
+  .box>*{display:none!important}
+  #cartel{display:block!important;border:0;margin:0}
+  #btnImprimir{display:none!important}
+}
 </style></head><body><div class="box">
 
 <div class="header"><h1>🌙 SENDA</h1><p>PSG NOC • La Plata</p></div>
 
 <p class="titulo">PARA MANDARLE AL PACIENTE</p>
 <a class="btn wa" href="#" onclick="mandarLink();return false">💬 MANDAR LINK DE TURNOS<small>Abre WhatsApp con el mensaje ya escrito, elegís a quién</small></a>
-<a class="btn" href="qr.html">📷 QR PARA IMPRIMIR<small>Cartel para el consultorio y recepción</small></a>
+<button class="btn" onclick="mostrarCartel()">📷 QR PARA IMPRIMIR<small>Cartel para el consultorio y recepción</small></button>
+<div id="cartel">
+<h2>🌙 SENDA</h2>
+<p>PSG NOC • La Plata</p>
+<p style="font-size:20px">Escaneá y sacá tu turno</p>
+<img id="qrImg" alt="QR turnos SENDA">
+<p>Polisomnografía • EEG • Domicilio</p>
+<p class="link">familygameshow.github.io/turnos/turno.html</p>
+<button id="btnImprimir" onclick="window.print()" style="background:#000;color:#fff;border:0;padding:14px 28px;border-radius:12px;font-weight:900;font-size:16px;cursor:pointer;margin-top:14px">🖨 IMPRIMIR CARTEL</button>
+</div>
 
 <p class="titulo">PACIENTES</p>
 <a class="btn verde" href="turno.html">🌙 SACAR TURNO<small>EEG, Polisomnografía o Domicilio</small></a>
@@ -34,7 +54,7 @@ a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
 <p class="titulo">EQUIPO SENDA</p>
 <a class="btn amar" href="admin_turnos.html">👑 AGENDA - SEBA<small>Ves todos los pacientes, bloqueás y habilitás días</small></a>
 <div class="grilla">
-<a class="btn rosa" href="admin_turnos.html?tecnico=MARIELA">👩‍🔧 MARIELA<small>Solo tus estudios</small></a>
+<a class="btn rosa" href="admin_turnos.html?tecnico=MARIEL">👩‍🔧 MARIEL<small>Solo tus estudios</small></a>
 <a class="btn" href="admin_turnos.html?tecnico=SEBA">🧑‍🔧 SEBA<small>Solo tus estudios</small></a>
 </div>
 <a class="btn celeste" href="informes.html">📄 INFORMES - FITO Y SABRINA<small>Estudios para informar</small></a>
@@ -45,9 +65,17 @@ a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
 
 </div>
 <script>
+const LINK_TURNOS="https://familygameshow.github.io/turnos/turno.html";
 function mandarLink(){
-  let texto="Hola! Soy Seba de SENDA 🌙\n\nPara sacar turno entrá acá:\nhttps://familygameshow.github.io/turnos/turno.html\n\nElegís el estudio, tu diagnóstico, el día que te quede cómodo y subís la foto de la orden.\n\nSi ya te dimos un turno, entrá al mismo link, tocá ✅ YA TENGO TURNO y poné tu DNI.\n\nCualquier duda me escribís por acá. Gracias!";
+  let texto="Hola! Soy Seba de SENDA 🌙\n\nPara sacar turno entrá acá:\n"+LINK_TURNOS+"\n\nElegís el estudio, tu diagnóstico, el día que te quede cómodo y subís la foto de la orden.\n\nSi ya te dimos un turno, entrá al mismo link, tocá ✅ YA TENGO TURNO y poné tu DNI.\n\nCualquier duda me escribís por acá. Gracias!";
   window.open("https://wa.me/?text="+encodeURIComponent(texto),"_blank");
+}
+function mostrarCartel(){
+  let c=document.getElementById('cartel');
+  let img=document.getElementById('qrImg');
+  if(!img.src) img.src="https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=10&data="+encodeURIComponent(LINK_TURNOS);
+  c.style.display=c.style.display==='block'?'none':'block';
+  if(c.style.display==='block') c.scrollIntoView({behavior:'smooth'});
 }
 </script>
 </body></html>
