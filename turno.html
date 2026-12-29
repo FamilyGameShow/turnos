@@ -11,7 +11,7 @@ let DIAG_6HS=["Ronquidos","Apnea del sueño","Se corta la respiración","Ahogo n
 let OBRAS=[{nombre:'PARTICULAR',cubreBase:'NADA',cubreDom:'NO'},{nombre:'IOMA',cubreBase:'DIFERENCIAL',cubreDom:'NO'},{nombre:'OSDE',cubreBase:'TODO',cubreDom:'SI'},{nombre:'OSPE',cubreBase:'TODO',cubreDom:'NO'},{nombre:'OSPRERA',cubreBase:'NADA',cubreDom:'NO'}];
 let PRECIOS={eeg:100000,basal:200000,respi:400000,ioma:15000,dom_basal:100000,dom_respi:300000};
 let pacientes=[], bloqueos=[], habilitaciones=[];
-let estudioSel='', diagSel='', horasSel=0, fechaSel='', horaSel='', ordenData='';
+let estudioSel='', diagSel='', horasSel=0, fechaSel='', horaSel='', ordenData='', comprobanteData='';
 let pacienteExistente=null;
 
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -120,6 +120,7 @@ window.entrarConDNI=()=>{
   diagSel=p.diagnostico||(esEEG()?'EEG':'');
   fechaSel=p.fecha||''; horaSel=p.hora||'';
   ordenData=p.orden_foto||p.orden_url||'';
+  comprobanteData=p.comprobante_foto||'';
   document.querySelectorAll('.estudio').forEach(b=>b.classList.remove('sel'));
   document.getElementById('est_'+estudioSel).classList.add('sel');
   document.getElementById('pasoDiag').style.display=esEEG()?'none':'block';
@@ -134,6 +135,7 @@ window.entrarConDNI=()=>{
   else{ sel.value=''; document.getElementById('otraObra').value=''; }
   document.getElementById('otraObraBox').style.display=sel.value==='OTRA'?'block':'none';
   if(ordenData) document.getElementById('ordenMsg').innerHTML='✅ Ya tenés la orden cargada. Podés subir otra si querés cambiarla.';
+  if(comprobanteData) document.getElementById('comprobanteMsg').innerHTML='✅ Ya tenés el comprobante cargado. Podés subir otro si querés cambiarlo.';
   document.getElementById('btnReservar').textContent='💾 GUARDAR MIS DATOS';
   document.getElementById('cancelarBox').style.display='block';
   msg.innerHTML='✅ <b>Hola '+(p.nombre_paciente||'')+'</b><br>Tu turno: <b>'+p.fecha+' - '+p.hora+'</b><br>'+(p.tipo_estudio||'')+(p.diagnostico?' - '+p.diagnostico:'')+'<br><small>Completá lo que falta abajo y tocá GUARDAR. Si querés otro día, elegilo en el paso 3.</small>';
@@ -214,7 +216,7 @@ window.actualizarMonto=()=>{
   }
   document.getElementById('monto').innerHTML=
     (monto!==null?'💰 <b>Debés pagar: $'+monto.toLocaleString('es-AR')+'</b> - '+txt:'💰 <b>'+txt+'</b>')
-    +'<br><span style="color:#00E676">✅ Se puede transferir</span><br>Alias: <b style="font-size:18px">sebijim71</b><br><small>Guardá el comprobante y mostralo la noche del estudio.</small>';
+    +'<br><span style="color:#00E676">✅ Se puede transferir</span><br>Alias: <b style="font-size:18px">sebijim71</b><br><small>Guardá el comprobante para el día del estudio, <b>o subilo acá abajo</b> 👇 y ya nos queda la constancia.</small>';
 };
 function horariosDisponibles(fechaISO,dow){
   if(bloqueos.some(b=>b.fecha===fechaISO)) return [];
@@ -327,6 +329,18 @@ function mostrarHorarios(hs){
   });
   if(hs.length===1){ horaSel=hs[0]; cont.querySelector('.horaBtn').classList.add('sel'); }
 }
+function comprimirImagen(f,cb,msgError){
+  let img=new Image(); let url=URL.createObjectURL(f);
+  img.onload=()=>{
+    let c=document.createElement('canvas'); let max=1000; let w=img.width,h=img.height;
+    if(w>max){ h=h*max/w; w=max; }
+    c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
+    cb(c.toDataURL('image/jpeg',0.7));
+    URL.revokeObjectURL(url);
+  };
+  img.onerror=msgError;
+  img.src=url;
+}
 window.leerOrden=(input)=>{
   let f=input.files[0]; if(!f) return;
   let msg=document.getElementById('ordenMsg');
@@ -337,17 +351,19 @@ window.leerOrden=(input)=>{
     r.onload=()=>{ ordenData=r.result; msg.innerHTML='✅ Orden cargada: '+f.name; };
     r.readAsDataURL(f); return;
   }
-  let img=new Image(); let url=URL.createObjectURL(f);
-  img.onload=()=>{
-    let c=document.createElement('canvas'); let max=1000; let w=img.width,h=img.height;
-    if(w>max){ h=h*max/w; w=max; }
-    c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
-    ordenData=c.toDataURL('image/jpeg',0.7);
+  comprimirImagen(f,data=>{
+    ordenData=data;
     msg.innerHTML='✅ Orden cargada<br><img src="'+ordenData+'" style="width:100%;border-radius:12px;margin-top:8px">';
-    URL.revokeObjectURL(url);
-  };
-  img.onerror=()=>{ msg.innerHTML='❌ No se pudo leer la foto, probá con otra'; };
-  img.src=url;
+  },()=>{ msg.innerHTML='❌ No se pudo leer la foto, probá con otra'; });
+};
+window.leerComprobante=(input)=>{
+  let f=input.files[0]; if(!f) return;
+  let msg=document.getElementById('comprobanteMsg');
+  msg.innerHTML='⏳ Subiendo comprobante...';
+  comprimirImagen(f,data=>{
+    comprobanteData=data;
+    msg.innerHTML='✅ Comprobante cargado. Tocá GUARDAR / PEDIR TURNO para que quede registrado.<br><img src="'+comprobanteData+'" style="width:100%;border-radius:12px;margin-top:8px">';
+  },()=>{ msg.innerHTML='❌ No se pudo leer la imagen. Subí una captura de pantalla de la transferencia.'; });
 };
 window.reservar=async()=>{
   let nombre=document.getElementById('nombre').value.trim();
@@ -369,18 +385,20 @@ window.reservar=async()=>{
   if(esEEG()) os='PARTICULAR';
   let btn=document.getElementById('btnReservar'); btn.disabled=true; btn.textContent='⏳ Guardando...';
   if(diagSel==='OTRA') diag=await asegurarDiagnostico(diag);
-  let datos={nombre_paciente:nombre,dni:dni,telefono:tel,diagnostico:diag,obra_social:os,fecha:fechaSel,hora:horaSel,tipo_estudio:tipo,horas:esEEG()?1:horasSel,quien_informa:horasSel===6?'SABRINA':'FITO',es_domicilio:esDom(),orden_foto:ordenData,orden_url:ordenData};
+  let datos={nombre_paciente:nombre,dni:dni,telefono:tel,diagnostico:diag,obra_social:os,fecha:fechaSel,hora:horaSel,tipo_estudio:tipo,horas:esEEG()?1:horasSel,quien_informa:horasSel===6?'SABRINA':'FITO',es_domicilio:esDom(),orden_foto:ordenData,orden_url:ordenData,comprobante_foto:comprobanteData||'',pago_comprobante_subido:!!comprobanteData};
+  if(comprobanteData) datos.fecha_comprobante=new Date().toISOString();
+  let lineaComprobante=comprobanteData?'\n💸 Comprobante: ya lo subí en la página':'\n💸 Comprobante: todavía no lo subí';
   try{
     if(pacienteExistente){
       let cambioDia=fechaSel!==pacienteExistente.fecha||horaSel!==pacienteExistente.hora;
       await updateDoc(doc(db,"pacientes_senda",pacienteExistente.id),datos);
       btn.disabled=false; btn.textContent='💾 GUARDAR MIS DATOS';
-      let texto=(cambioDia?'🔄 CAMBIÉ MI TURNO - SENDA':'✅ COMPLETÉ MIS DATOS - SENDA')+'\n\n'+nombre+' - DNI '+dni+'\n📅 '+fechaSel+' - '+horaSel+'\n🧪 '+tipo+' - '+diag+'\n🏥 '+os+'\n📄 Orden: ya la subí en la página';
+      let texto=(cambioDia?'🔄 CAMBIÉ MI TURNO - SENDA':'✅ COMPLETÉ MIS DATOS - SENDA')+'\n\n'+nombre+' - DNI '+dni+'\n📅 '+fechaSel+' - '+horaSel+'\n🧪 '+tipo+' - '+diag+'\n🏥 '+os+'\n📄 Orden: ya la subí en la página'+lineaComprobante;
       mostrarAvisoWhatsApp(cambioDia?'🔄 Turno cambiado: '+fechaSel+' '+horaSel:'✅ Datos guardados',texto);
     }else{
       await addDoc(collection(db,"pacientes_senda"),{...datos,estado:'01 NUEVO',tecnico:'SEBA',fecha_creacion:new Date().toISOString()});
       btn.disabled=false; btn.textContent='✅ PEDIR TURNO';
-      let texto='🌙 TURNO NUEVO - SENDA\n\n'+nombre+' - DNI '+dni+'\n📅 '+fechaSel+' - '+horaSel+'\n🧪 '+tipo+' - '+diag+'\n🏥 '+os+'\n📱 '+tel+'\n📄 Orden: ya la subí en la página';
+      let texto='🌙 TURNO NUEVO - SENDA\n\n'+nombre+' - DNI '+dni+'\n📅 '+fechaSel+' - '+horaSel+'\n🧪 '+tipo+' - '+diag+'\n🏥 '+os+'\n📱 '+tel+'\n📄 Orden: ya la subí en la página'+lineaComprobante;
       mostrarAvisoWhatsApp('✅ Turno pedido: '+fechaSel+' '+horaSel,texto);
     }
   }catch(e){ btn.disabled=false; btn.textContent=pacienteExistente?'💾 GUARDAR MIS DATOS':'✅ PEDIR TURNO'; alert('❌ No se pudo guardar: '+e.message); }
@@ -495,6 +513,12 @@ input,select{width:100%;background:#071224;color:#fff;border:2px solid #2A4A73;b
 </div>
 </div>
 <div class="card" style="border-color:#00E676" id="monto"></div>
+<div class="card" id="comprobanteBox" style="border-color:#FFD700;background:#1A1608">
+<p class="paso" style="color:#FFD700">💸 6. ¿YA TRANSFERISTE? SUBÍ EL COMPROBANTE</p>
+<p style="font-size:13px;color:#E8DCC0;margin-top:0">Si ya pagaste al alias <b>sebijim71</b>, subí acá la captura de la transferencia y ya nos queda la constancia. Si preferís, guardalo y mostralo la noche del estudio.</p>
+<input type="file" accept="image/*" onchange="leerComprobante(this)">
+<div id="comprobanteMsg" style="font-size:13px;margin-top:8px;color:#FFD700">Todavía no subiste el comprobante (no es obligatorio)</div>
+</div>
 <button class="btn" id="btnReservar" onclick="reservar()">✅ PEDIR TURNO</button>
 <div class="card" id="avisoBox" style="display:none;border-color:#25D366;background:#0A2E1F"></div>
 </div></body></html>
