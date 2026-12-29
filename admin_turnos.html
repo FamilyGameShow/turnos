@@ -328,6 +328,44 @@ window.moverDiagnostico=async(i,horas)=>{
   await guardarDiagnosticos();
 };
 window.guardarConfig=async()=>{ if(!soloSeba()) return; CONFIG={eeg:Number(document.getElementById('cfg_eeg').value),basal:Number(document.getElementById('cfg_basal').value),respi:Number(document.getElementById('cfg_respi').value),ioma:Number(document.getElementById('cfg_ioma').value),dom_basal:Number(document.getElementById('cfg_dom_basal').value),dom_respi:Number(document.getElementById('cfg_dom_respi').value),fee_eeg:Number(document.getElementById('cfg_fee_eeg').value),fee_basal:Number(document.getElementById('cfg_fee_basal').value),fee_respi:Number(document.getElementById('cfg_fee_respi').value),informa:Number(document.getElementById('cfg_informa').value)}; await setDoc(doc(db,"config_senda","precios"),CONFIG); document.getElementById('msgConfig').innerText='✅ Precios guardados.'; render(); };
+// ===== ENTREGAR INFORME POR WHATSAPP =====
+function telWA(t){
+  t=(t||'').replace(/\D/g,'');
+  if(t.startsWith('54')&&t.length===13) return t;
+  if(t.startsWith('54')) return '549'+t.slice(2);
+  if(t.startsWith('9')) return '54'+t;
+  if(t.startsWith('221')||t.startsWith('11')) return '549'+t;
+  return '54'+t;
+}
+window.marcarEntregado=async(id)=>{
+  if(!confirm('¿Marcar como 08 ENTREGADO?')) return;
+  await updateDoc(doc(db,"pacientes_senda",id),{estado:'08 ENTREGADO'});
+  alert('✅ Marcado como entregado');
+  cerrarModal();
+};
+window.entregarInforme=(id)=>{
+  let p=pacientes.find(x=>x.id===id); if(!p) return;
+  let texto=`📄 INFORME LISTO - SENDA\n\nHola ${p.nombre_paciente||''}, ya está listo tu informe del estudio del ${p.fecha||''}.\n\nPodés verlo y descargarlo acá:\n${p.informe_drive}\n\nCualquier duda, escribinos. Gracias!`;
+  window.open(`https://wa.me/${telWA(p.telefono)}?text=${encodeURIComponent(texto)}`,'_blank');
+  setTimeout(()=>{ if(confirm('¿Ya se lo mandaste? ¿Lo marco como 08 ENTREGADO?')) marcarEntregado(id); },1500);
+};
+let abrirFichaOriginal=window.abrirFicha;
+window.abrirFicha=(id)=>{
+  abrirFichaOriginal(id);
+  let p=pacientes.find(x=>x.id===id);
+  if(p && p.informe_drive){
+    let est=normalizarEstado(p.estado);
+    document.getElementById('modalBody').innerHTML+=`
+    <div style="background:#0A1A2E;border:2px solid #38BDF8;border-radius:12px;padding:12px;margin-top:12px">
+      <b style="color:#38BDF8">📄 INFORME LISTO</b>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button style="background:#00E676;color:#000;flex:1" onclick="entregarInforme('${p.id}')">📲 ENTREGAR POR WHATSAPP</button>
+        <button class="btn-gris" onclick="window.open('${p.informe_drive}','_blank')">👁 Ver informe</button>
+        ${est!=='08 ENTREGADO'?`<button style="background:#38BDF8;color:#000" onclick="marcarEntregado('${p.id}')">✓ Ya lo entregué</button>`:''}
+      </div>
+    </div>`;
+  }
+};
 cargarConfig();
 onSnapshot(collection(db,"pacientes_senda"),s=>{
   let nuevos=[], cancelados=[];
