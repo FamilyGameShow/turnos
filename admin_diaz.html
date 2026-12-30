@@ -3,10 +3,10 @@
 <title>Agenda Dr. Díaz Basanta</title>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {getFirestore,collection,onSnapshot,doc,updateDoc} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import {getFirestore,collection,onSnapshot,doc,updateDoc,addDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const db=getFirestore(initializeApp(cfg));
-const CLAVE='1234';   // cambiar por la clave que quiera Díaz Basanta
+const CLAVE='1234';
 
 if(sessionStorage.getItem('diaz_ok')!=='1'){
   let c=prompt('Clave de la agenda:');
@@ -14,7 +14,7 @@ if(sessionStorage.getItem('diaz_ok')!=='1'){
   else { document.body.innerHTML='<h2 style="padding:20px">Clave incorrecta</h2>'; throw 'sin clave'; }
 }
 
-let todos=[];
+let todos=[], bloqueos=[];
 function hoyISO(){let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function telWA(t){
   let d=(t||'').replace(/\D/g,'');
@@ -28,7 +28,17 @@ function filtrados(){
   return todos.filter(t=>t.fecha===f&&(!s||t.sede===s))
               .sort((a,b)=>a.hora.localeCompare(b.hora));
 }
+window.renderBloqueo=()=>{
+  let btn=document.getElementById('btnBloqueo');
+  if(!btn) return;
+  let f=document.getElementById('fecha').value;
+  let s=document.getElementById('sede').value;
+  let sedes=s?[s]:['49','56'];
+  let bloqueado=f&&sedes.every(sd=>bloqueos.some(b=>b.fecha===f&&b.sede===sd));
+  btn.innerText=bloqueado?'✅ DESBLOQUEAR ESTE DÍA':'🚫 BLOQUEAR ESTE DÍA (no atiende)';
+};
 window.render=()=>{
+  renderBloqueo();
   let lista=filtrados();
   document.getElementById('resumen').innerText=
     lista.length+' turno(s) · '+lista.filter(t=>t.estado==='01 NUEVO').length+' sin confirmar';
@@ -55,6 +65,23 @@ window.cancelar=async(id)=>{
   if(confirm('¿Cancelar este turno? El horario queda libre para otro paciente.'))
     await updateDoc(doc(db,"turnos_diaz",id),{estado:'CANCELADO'});
 };
+window.bloquearDia=async()=>{
+  let f=document.getElementById('fecha').value;
+  let s=document.getElementById('sede').value;
+  if(!f) return alert('Elegí una fecha');
+  let sedes=s?[s]:['49','56'];
+  let existentes=bloqueos.filter(b=>b.fecha===f&&sedes.includes(b.sede));
+  if(existentes.length===sedes.length){
+    for(let b of existentes) await deleteDoc(doc(db,"bloqueos_diaz",b.id));
+    alert('Día desbloqueado: vuelve a aparecer para los pacientes.');
+  }else{
+    if(!confirm('¿Bloquear el '+f+(s?' en la sede '+s:' en las dos sedes')+'? Los pacientes no van a poder sacar turno ese día.')) return;
+    for(let sd of sedes)
+      if(!bloqueos.some(b=>b.fecha===f&&b.sede===sd))
+        await addDoc(collection(db,"bloqueos_diaz"),{fecha:f,sede:sd});
+    alert('Día bloqueado.');
+  }
+};
 window.copiarLista=()=>{
   let f=document.getElementById('fecha').value;
   let txt='Turnos Dr. Díaz Basanta · '+f+'\n'+filtrados()
@@ -70,8 +97,14 @@ onSnapshot(collection(db,"turnos_diaz"),s=>{
   document.getElementById('nuevos').innerText=nuevos?('🔔 '+nuevos+' turno(s) nuevo(s) sin confirmar'):'';
   render();
 });
+onSnapshot(collection(db,"bloqueos_diaz"),s=>{
+  bloqueos=[];
+  s.forEach(d=>bloqueos.push({id:d.id,...d.data()}));
+  renderBloqueo();
+});
 document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('fecha').value=hoyISO();
+  render();
 });
 </script>
 <style>
@@ -85,6 +118,7 @@ input,select{padding:11px;background:#151F1B;color:#fff;border:2px solid #25332C
 .btn{border:0;border-radius:10px;padding:10px 13px;font-weight:900;cursor:pointer;text-decoration:none;font-size:15px}
 .wa{background:#25D366;color:#000}.ok{background:#00E676;color:#000}.no{background:#3A1518;color:#FF8A80}
 #btnLista{width:100%;background:#FFD600;color:#000;margin-top:8px}
+#btnBloqueo{width:100%;background:#3A1518;color:#FF8A80;margin-top:6px}
 </style></head><body>
 <h1>🧠 Agenda Díaz Basanta</h1>
 <p id="nuevos" style="color:#FFD600;font-weight:900"></p>
@@ -95,6 +129,7 @@ input,select{padding:11px;background:#151F1B;color:#fff;border:2px solid #25332C
   <option value="56">SENDA Calle 56</option>
 </select>
 <button class="btn" id="btnLista" onclick="copiarLista()">📋 COPIAR LISTA DEL DÍA</button>
+<button class="btn" id="btnBloqueo" onclick="bloquearDia()">🚫 BLOQUEAR ESTE DÍA (no atiende)</button>
 <p id="resumen" style="color:#9FB3A8"></p>
 <div id="lista">Cargando...</div>
 </body></html>
