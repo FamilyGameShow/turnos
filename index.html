@@ -18,6 +18,8 @@ a.amar{background:#FFD700;color:#000;border-color:#FFD700}
 a.amar small{color:#5C4A00}
 a.rosa{background:#2A0A2E;color:#E879F9;border-color:#E879F9}
 a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
+a.violeta{background:#1B0A2E;color:#A78BFA;border-color:#A78BFA}
+a.violeta small{color:#C4B5FD}
 .grilla{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grilla a.btn{margin:0}
 #cartel{display:none;background:#fff;color:#000;border-radius:18px;padding:28px 20px;text-align:center;margin:8px 0}
@@ -37,6 +39,7 @@ a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
 
 <p class="titulo">PARA MANDARLE AL PACIENTE</p>
 <a class="btn wa" href="#" onclick="mandarLink();return false">💬 MANDAR LINK DE TURNOS<small>Abre WhatsApp con el mensaje ya escrito, elegís a quién</small></a>
+<a class="btn violeta" href="#" onclick="mandarLinkDiaz();return false">💬 MANDAR LINK DÍAZ BASANTA<small>Turno con el neurólogo infantil, mensaje ya escrito</small></a>
 <button class="btn" onclick="mostrarCartel()">📷 QR PARA IMPRIMIR<small>Cartel para el consultorio y recepción</small></button>
 <div id="cartel">
 <img class="logo" src="logo.png" alt="Comunidad SENDA">
@@ -50,6 +53,7 @@ a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
 
 <p class="titulo">PACIENTES</p>
 <a class="btn verde" href="turno.html">🌙 SACAR TURNO<small>EEG, Polisomnografía o Domicilio</small></a>
+<a class="btn violeta" href="turno_diaz.html">🧠 NEURÓLOGO INFANTIL<small>Dr. Díaz Basanta · Calle 49 y Calle 56</small></a>
 <a class="btn" href="turno.html">✅ YA TENGO TURNO<small>Entrá con tu DNI, completá tus datos o cambiá el día</small></a>
 
 <p class="titulo">EQUIPO SENDA</p>
@@ -59,6 +63,7 @@ a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
 <a class="btn" href="admin_turnos.html?tecnico=SEBA">🧑‍🔧 SEBA<small>Solo tus estudios</small></a>
 </div>
 <a class="btn celeste" href="informes.html">📄 INFORMES - FITO Y SABRINA<small>Estudios para informar</small></a>
+<a class="btn violeta" href="admin_diaz.html">🧠 AGENDA DÍAZ BASANTA<small>Sus turnos, confirmar por WhatsApp y bloquear días</small></a>
 <div class="grilla">
 <a class="btn" href="admin_turnos.html">📋 ADMINISTRACIÓN<small>Agenda y lista de hechos</small></a>
 <a class="btn" href="estadisticas.html">📊 DÍAZ<small>Estadísticas</small></a>
@@ -67,8 +72,13 @@ a.celeste{background:#0A1A2E;color:#38BDF8;border-color:#38BDF8}
 </div>
 <script>
 const LINK_TURNOS="https://familygameshow.github.io/turnos/turno.html";
+const LINK_DIAZ="https://familygameshow.github.io/turnos/turno_diaz.html";
 function mandarLink(){
   let texto="Hola! Soy Seba de SENDA 🌙\n\nPara sacar turno entrá acá:\n"+LINK_TURNOS+"\n\nElegís el estudio, tu diagnóstico, el día que te quede cómodo y subís la foto de la orden.\n\nSi ya te dimos un turno, entrá al mismo link, tocá ✅ YA TENGO TURNO y poné tu DNI.\n\nCualquier duda me escribís por acá. Gracias!";
+  window.open("https://wa.me/?text="+encodeURIComponent(texto),"_blank");
+}
+function mandarLinkDiaz(){
+  let texto="Hola! Soy Seba de SENDA 🌙\n\nPara sacar turno con el Dr. Díaz Basanta, neurólogo infantil, entrá acá:\n"+LINK_DIAZ+"\n\nElegís la obra social, la sede, el día y el horario, y completás los datos del paciente.\n\nCualquier duda me escribís por acá. Gracias!";
   window.open("https://wa.me/?text="+encodeURIComponent(texto),"_blank");
 }
 function mostrarCartel(){
