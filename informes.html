@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENDA - Informes</title>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {getFirestore,collection,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import {getFirestore,collection,onSnapshot,doc,updateDoc} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const app=initializeApp(cfg); const db=getFirestore(app);
 let pacientes=[]; let filtroEstado='PARA'; let filtroQuien='TODOS';
@@ -9,31 +9,71 @@ window.setEstado=(f)=>{ filtroEstado=f; render(); document.querySelectorAll('.fb
 window.setQuien=(q)=>{ filtroQuien=q; render(); document.querySelectorAll('.qbtn').forEach(b=>b.classList.remove('sel')); document.getElementById('q_'+q).classList.add('sel'); };
 window.abrirFicha=(id)=>window.open(`ficha.html?id=${id}`,'_blank');
 function colorQuien(q){ if(q==='FITO') return 'background:#38BDF8;color:#000'; if(q==='SABRINA') return 'background:#E879F9;color:#000'; if(q==='FITO Y SABRINA') return 'background:#FFD700;color:#000'; return 'background:#333;color:#fff'; }
+function necesita(p,quien){ let q=p.quien_informa||'FITO'; return q===quien||q==='FITO Y SABRINA'; }
+function hecho(p,quien){ return quien==='FITO' ? !!p.fito_hecho : !!p.sabrina_hecho; }
+function completo(p){
+  if(necesita(p,'FITO')&&!p.fito_hecho) return false;
+  if(necesita(p,'SABRINA')&&!p.sabrina_hecho) return false;
+  return true;
+}
+window.marcar=async(id,quien,valor)=>{
+  let p=pacientes.find(x=>x.id===id); if(!p) return;
+  let campo=quien==='FITO'?'fito_hecho':'sabrina_hecho';
+  let copia={...p,[campo]:valor};
+  let datos={[campo]:valor,[campo+'_fecha']:valor?new Date().toISOString():''};
+  if(completo(copia)) datos.estado='06 INFORMADO';
+  else if((p.estado||'')==='06 INFORMADO') datos.estado='04 ESTUDIO HECHO';
+  await updateDoc(doc(db,"pacientes_senda",id),datos);
+};
+function botonesParte(p){
+  let html='';
+  ['FITO','SABRINA'].forEach(quien=>{
+    if(!necesita(p,quien)) return;
+    if(!hecho(p,quien))
+      html+=`<button class="btnParte" style="background:${quien==='FITO'?'#38BDF8':'#E879F9'}" onclick="marcar('${p.id}','${quien}',true)">✅ ${quien} YA INFORMÓ</button>`;
+    else
+      html+=`<button class="btnParte" style="background:#25332C;color:#9FB3A8" onclick="if(confirm('¿Deshacer? ${quien} vuelve a tener este estudio pendiente.'))marcar('${p.id}','${quien}',false)">↩ ${quien} listo · deshacer</button>`;
+  });
+  return html?`<div style="display:flex;gap:6px;margin-top:8px">${html}</div>`:'';
+}
+function avance(p){
+  let partes=[];
+  if(necesita(p,'FITO')) partes.push('🔵 Fito '+(p.fito_hecho?'✅':'⏳'));
+  if(necesita(p,'SABRINA')) partes.push('🟣 Sabrina '+(p.sabrina_hecho?'✅':'⏳'));
+  return partes.join(' · ');
+}
 function render(){
   let lista=pacientes.filter(p=>{
     let est=p.estado||'';
-    let esPara = ['04 ESTUDIO HECHO','05 FALTA PAPEL','04-A A REHACER'].includes(est) || est==='PARA_INFORMAR';
-    let esInformado = est==='06 INFORMADO'; let esEntregado = est==='08 ENTREGADO' || est==='TERMINADO';
+    let esParaBase = ['04 ESTUDIO HECHO','05 FALTA PAPEL','04-A A REHACER'].includes(est) || est==='PARA_INFORMAR';
+    let esPara = (esParaBase || est==='06 INFORMADO') && !completo(p);
+    let esInformado = completo(p) && (est==='06 INFORMADO' || esParaBase);
+    let esEntregado = est==='08 ENTREGADO' || est==='TERMINADO';
     let okEstado = filtroEstado==='PARA' ? esPara : filtroEstado==='INFORMADO' ? esInformado : filtroEstado==='ENTREGADO' ? esEntregado : true;
     let q=p.quien_informa||'FITO';
-    let okQuien = filtroQuien==='TODOS' ? true : filtroQuien==='FITO' ? (q==='FITO'||q==='FITO Y SABRINA') : filtroQuien==='SABRINA' ? (q==='SABRINA'||q==='FITO Y SABRINA') : q==='FITO Y SABRINA';
+    let okQuien;
+    if(filtroEstado==='PARA'&&filtroQuien==='FITO') okQuien=necesita(p,'FITO')&&!p.fito_hecho;
+    else if(filtroEstado==='PARA'&&filtroQuien==='SABRINA') okQuien=necesita(p,'SABRINA')&&!p.sabrina_hecho;
+    else okQuien = filtroQuien==='TODOS' ? true : filtroQuien==='FITO' ? necesita(p,'FITO') : filtroQuien==='SABRINA' ? necesita(p,'SABRINA') : q==='FITO Y SABRINA';
     return okEstado && okQuien;
   }).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   document.getElementById('contador').innerText=lista.length+' estudios';
   document.getElementById('lista').innerHTML=lista.map(p=>`
   <div class="card" style="border-left:6px solid ${p.quien_informa==='SABRINA'?'#E879F9':p.quien_informa==='FITO Y SABRINA'?'#FFD700':'#38BDF8'}">
     <div style="display:flex;justify-content:space-between;gap:6px"><b>${p.nombre_paciente||''}</b><span class="est">${p.estado||''}</span></div>
-    <div style="display:flex;gap:6px;margin:6px 0"><span style="padding:4px 10px;border-radius:20px;font-weight:900;font-size:12px;${colorQuien(p.quien_informa||'FITO')}">👨‍⚕️ ${p.quien_informa||'FITO'}</span><span style="padding:4px 10px;border-radius:20px;background:#0A2E1F;color:#00E676;font-size:12px;font-weight:900">🧑‍🔧 ${p.tecnico||'SEBA'}</span>${p.falta_papel?`<span style="padding:4px 10px;border-radius:20px;background:#FF8A00;color:#000;font-size:12px;font-weight:900">⚠️ FALTA: ${p.falta_papel}</span>`:''}</div>
+    <div style="display:flex;gap:6px;margin:6px 0;flex-wrap:wrap"><span style="padding:4px 10px;border-radius:20px;font-weight:900;font-size:12px;${colorQuien(p.quien_informa||'FITO')}">👨‍⚕️ ${p.quien_informa||'FITO'}</span><span style="padding:4px 10px;border-radius:20px;background:#0A2E1F;color:#00E676;font-size:12px;font-weight:900">🧑‍🔧 ${p.tecnico||'SEBA'}</span>${p.falta_papel?`<span style="padding:4px 10px;border-radius:20px;background:#FF8A00;color:#000;font-size:12px;font-weight:900">⚠️ FALTA: ${p.falta_papel}</span>`:''}</div>
+    <div style="font-weight:900;font-size:14px">${avance(p)}</div>
     <div class="ati">🔢 ATI: ${p.numero_ati||p.numero_estudio||'⚠️ SIN NÚMERO'}</div>
     <small>📅 ${p.fecha||''} - ${p.hora||''} | 🧪 ${p.tipo_estudio||''}</small><br><small>🩺 ${p.diagnostico||''} | 🏥 ${p.obra_social||''}</small><br><small>🎂 ${p.edad||''} | 💊 ${p.medicacion||''}</small>
     <button class="btn" onclick="abrirFicha('${p.id}')">📝 VER FICHA + SUBIR INFORME</button>
+    ${botonesParte(p)}
   </div>`).join('')||'<p>No hay estudios acá</p>';
 }
 onSnapshot(collection(db,"pacientes_senda"),s=>{ pacientes=[]; s.forEach(d=>pacientes.push({id:d.id,...d.data()})); render(); });
 </script>
-<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:520px;margin:0 auto}.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:10px 0}.ati{background:#3B2E00;border:2px solid #FFD700;border-radius:10px;padding:10px;text-align:center;font-weight:900;font-size:16px;margin:8px 0}.btn{width:100%;background:#FFD700;color:#000;border:0;padding:13px;border-radius:12px;font-weight:900;margin-top:10px;cursor:pointer}.fbtn,.qbtn{padding:10px 12px;border-radius:20px;border:2px solid #25332C;background:#151F1B;color:#fff;font-weight:800;cursor:pointer}.sel{background:#FFD700!important;color:#000!important}.est{font-size:11px;padding:3px 8px;border-radius:20px;background:#333}</style></head><body><div class="box">
+<style>*{box-sizing:border-box;font-family:system-ui}body{background:#0B0F0D;color:#fff;margin:0;padding:14px}.box{max-width:520px;margin:0 auto}.card{background:#151F1B;border:2px solid #25332C;border-radius:16px;padding:14px;margin:10px 0}.ati{background:#3B2E00;border:2px solid #FFD700;border-radius:10px;padding:10px;text-align:center;font-weight:900;font-size:16px;margin:8px 0}.btn{width:100%;background:#FFD700;color:#000;border:0;padding:13px;border-radius:12px;font-weight:900;margin-top:10px;cursor:pointer}.btnParte{flex:1;color:#000;border:0;padding:12px 6px;border-radius:12px;font-weight:900;cursor:pointer;font-size:13px}.fbtn,.qbtn{padding:10px 12px;border-radius:20px;border:2px solid #25332C;background:#151F1B;color:#fff;font-weight:800;cursor:pointer}.sel{background:#FFD700!important;color:#000!important}.est{font-size:11px;padding:3px 8px;border-radius:20px;background:#333}</style></head><body><div class="box">
 <h2>📄 SENDA - Informes</h2>
-<p style="font-size:13px;color:#9FB3A8">Fito toca SOLO FITO. Sabrina toca SOLO SABRINA. Los que dicen FITO Y SABRINA les aparecen a los dos.</p>
+<p style="font-size:13px;color:#9FB3A8">Fito toca SOLO FITO y Sabrina SOLO SABRINA. Cuando terminás tu parte, tocá tu botón verde de abajo y el estudio te desaparece. Si es de los dos, le queda al otro.</p>
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="q_TODOS" class="qbtn sel" onclick="setQuien('TODOS')">👁 TODOS</button><button id="q_FITO" class="qbtn" style="background:#38BDF8;color:#000" onclick="setQuien('FITO')">🔵 SOLO FITO</button><button id="q_SABRINA" class="qbtn" style="background:#E879F9;color:#000" onclick="setQuien('SABRINA')">🟣 SOLO SABRINA</button><button id="q_AMBOS" class="qbtn" style="background:#FFD700;color:#000" onclick="setQuien('AMBOS')">🟡 FITO Y SABRINA</button></div>
 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button id="e_PARA" class="fbtn sel" onclick="setEstado('PARA')">📥 PARA INFORMAR</button><button id="e_INFORMADO" class="fbtn" onclick="setEstado('INFORMADO')">📄 06 INFORMADO</button><button id="e_ENTREGADO" class="fbtn" onclick="setEstado('ENTREGADO')">✅ 08 ENTREGADO</button><button id="e_TODOS" class="fbtn" onclick="setEstado('TODOS')">📋 TODOS</button></div>
 <p id="contador"></p><div id="lista">Cargando...</div>
