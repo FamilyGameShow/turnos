@@ -1,84 +1,104 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Turno Neurólogo - Dr. Díaz Basanta</title>
+<title>Turno Neurólogo Infantil - Dr. Díaz Basanta</title>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {getFirestore,collection,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDXyhSScQ4xrwW6YouUHuj7NCLxdqoa8Rc",authDomain:"family-game-show.firebaseapp.com",projectId:"family-game-show",storageBucket:"family-game-show.firebasestorage.app",messagingSenderId:"509983775898",appId:"1:509983775898:web:47695f5b312553d9bd1323"};
 const db=getFirestore(initializeApp(cfg));
 
-// ===== CONFIGURACIÓN DE EJEMPLO: cambiar cuando Díaz Basanta pase los datos reales =====
-const DIAS_ATIENDE=[2,4];        // 2=martes, 4=jueves
-const HORA_DESDE=14, HORA_HASTA=18, CADA_MIN=30;
-const DIAS_A_MOSTRAR=30;
-// =====================================================================================
+// ===== CONFIGURACIÓN: ajustar cuando Díaz Basanta confirme días y horarios =====
+const SEDES=[
+ {id:'49', nombre:'SENDA Calle 49', direccion:'Calle 49 N° 1028, La Plata',
+  dias:[3], horas:['08:00','09:00','10:00'], soloIOMA:false},          // 3 = miércoles
+ {id:'56', nombre:'SENDA Calle 56', direccion:'Calle 56 N° 1321, La Plata',
+  dias:[4], horas:['08:00','09:00','10:00'], soloIOMA:true}            // 4 = jueves (DE EJEMPLO, a confirmar)
+];
+const DIAS_A_MOSTRAR=90;
+// ===============================================================================
 
-let ocupados=[], fechaSel='', horaSel='';
+let ocupados=[], osSel='', sedeSel=null, fechaSel='', horaSel='';
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function horarios(){
-  let lista=[];
-  for(let h=HORA_DESDE;h<HORA_HASTA;h++)
-    for(let m=0;m<60;m+=CADA_MIN)
-      lista.push(String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'));
-  return lista;
-}
+function libre(f,h){return !ocupados.some(o=>o.sede===sedeSel.id&&o.fecha===f&&o.hora===h);}
+
+window.elegirOS=()=>{
+  osSel=document.getElementById('os').value;
+  sedeSel=null; fechaSel=''; horaSel='';
+  document.getElementById('dias').innerHTML='';
+  document.getElementById('horas').innerHTML='';
+  document.getElementById('formulario').style.display='none';
+  if(!osSel){document.getElementById('sedes').innerHTML='';return;}
+  let disponibles=SEDES.filter(s=>!s.soloIOMA||osSel==='IOMA');
+  document.getElementById('sedes').innerHTML='<h3>2. Elegí la sede</h3>'
+    +disponibles.map(s=>`<button class="dia" onclick="elegirSede('${s.id}')">
+      📍 ${s.nombre}<br><small>${s.direccion}${s.soloIOMA?' · Solo IOMA':''}</small></button>`).join('');
+};
+window.elegirSede=(id)=>{
+  sedeSel=SEDES.find(s=>s.id===id); fechaSel=''; horaSel='';
+  document.getElementById('horas').innerHTML='';
+  document.getElementById('formulario').style.display='none';
+  renderDias();
+  document.getElementById('dias').scrollIntoView({behavior:'smooth'});
+};
 function renderDias(){
-  let html='', hoy=new Date(); hoy.setHours(12,0,0,0);
+  if(!sedeSel) return;
+  let html='<h3>3. Elegí el día en '+sedeSel.nombre+'</h3>', hoy=new Date(); hoy.setHours(12,0,0,0);
   for(let i=0;i<DIAS_A_MOSTRAR;i++){
     let d=new Date(hoy); d.setDate(hoy.getDate()+i);
-    if(!DIAS_ATIENDE.includes(d.getDay())) continue;
-    let f=iso(d);
-    let libres=horarios().filter(h=>!ocupados.some(o=>o.fecha===f&&o.hora===h)).length;
+    if(!sedeSel.dias.includes(d.getDay())) continue;
+    let f=iso(d), libres=sedeSel.horas.filter(h=>libre(f,h)).length;
     let nombre=d.toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'});
     html+=`<button class="dia ${fechaSel===f?'sel':''}" ${libres===0?'disabled':''} onclick="elegirDia('${f}')">
-      ${nombre}<br><small>${libres===0?'Sin turnos':libres+' horarios libres'}</small></button>`;
+      ${nombre}<br><small>${libres===0?'Completo':libres+' horarios libres'}</small></button>`;
   }
-  document.getElementById('dias').innerHTML=html||'<p>No hay días disponibles.</p>';
+  document.getElementById('dias').innerHTML=html;
 }
-window.elegirDia=(f)=>{ fechaSel=f; horaSel=''; renderDias(); renderHoras(); };
+window.elegirDia=(f)=>{fechaSel=f;horaSel='';renderDias();renderHoras();};
 function renderHoras(){
   let caja=document.getElementById('horas');
-  if(!fechaSel){ caja.innerHTML=''; return; }
-  caja.innerHTML='<h3>Elegí el horario</h3><div class="grillaHoras">'
-    +horarios().map(h=>{
-      let ocupado=ocupados.some(o=>o.fecha===fechaSel&&o.hora===h);
-      return `<button class="hora ${horaSel===h?'sel':''}" ${ocupado?'disabled':''} onclick="elegirHora('${h}')">${h}${ocupado?'<br><small>ocupado</small>':''}</button>`;
+  if(!fechaSel){caja.innerHTML='';return;}
+  caja.innerHTML='<h3>4. Elegí el horario</h3><div class="grillaHoras">'
+    +sedeSel.horas.map(h=>{
+      let ok=libre(fechaSel,h);
+      return `<button class="hora ${horaSel===h?'sel':''}" ${ok?'':'disabled'} onclick="elegirHora('${h}')">${h}${ok?'':'<br><small>ocupado</small>'}</button>`;
     }).join('')+'</div>';
 }
 window.elegirHora=(h)=>{
   horaSel=h; renderHoras();
   document.getElementById('formulario').style.display='block';
-  document.getElementById('resumen').innerText='Turno elegido: '+fechaSel+' a las '+horaSel;
+  document.getElementById('resumen').innerText=
+    sedeSel.nombre+' · '+fechaSel+' a las '+horaSel+' · '+osSel;
   document.getElementById('formulario').scrollIntoView({behavior:'smooth'});
 };
 window.reservar=async()=>{
-  let nombre=document.getElementById('nombre').value.trim();
+  let paciente=document.getElementById('paciente').value.trim();
+  let edad=document.getElementById('edad').value.trim();
   let dni=document.getElementById('dni').value.replace(/\D/g,'');
+  let adulto=document.getElementById('adulto').value.trim();
   let tel=document.getElementById('tel').value.trim();
-  let os=document.getElementById('os').value.trim();
   let motivo=document.getElementById('motivo').value.trim();
-  if(!fechaSel||!horaSel) return alert('Elegí día y horario');
-  if(!nombre) return alert('Poné tu nombre y apellido');
-  if(!dni) return alert('Poné tu DNI');
-  if(!tel) return alert('Poné tu teléfono');
-  if(ocupados.some(o=>o.fecha===fechaSel&&o.hora===horaSel))
-    return alert('Ese horario se acaba de ocupar. Elegí otro.');
+  if(!paciente) return alert('Poné el nombre del paciente');
+  if(!dni) return alert('Poné el DNI del paciente');
+  if(!adulto) return alert('Poné el nombre del adulto responsable');
+  if(!tel) return alert('Poné el teléfono del adulto');
+  if(!libre(fechaSel,horaSel)) return alert('Ese horario se acaba de ocupar. Elegí otro.');
   let btn=document.getElementById('btnReservar');
   btn.disabled=true; btn.innerText='Reservando...';
   try{
     await addDoc(collection(db,"turnos_diaz"),{
-      nombre_paciente:nombre, dni:dni, telefono:tel,
-      obra_social:os||'PARTICULAR', motivo:motivo,
+      nombre_paciente:paciente, edad:edad, dni:dni,
+      adulto_responsable:adulto, telefono:tel, motivo:motivo,
+      obra_social:osSel, sede:sedeSel.id, sede_nombre:sedeSel.nombre,
       fecha:fechaSel, hora:horaSel, estado:'01 NUEVO',
       fecha_creacion:new Date().toISOString()
     });
     document.body.innerHTML=`<div class="caja" style="text-align:center;margin-top:40px">
       <h1>✅ Turno reservado</h1>
-      <p style="font-size:18px"><b>${nombre}</b><br>
-      Dr. Díaz Basanta - Neurología<br>
-      📅 ${fechaSel} a las ${horaSel}</p>
+      <p style="font-size:18px"><b>${paciente}</b><br>
+      Dr. Díaz Basanta · Neurología infantil<br>
+      📍 ${sedeSel.direccion}<br>📅 ${fechaSel} a las ${horaSel}</p>
       <p>Te vamos a confirmar por WhatsApp al ${tel}.</p>
-      <p style="color:#9FB3A8">Si no podés venir, avisanos así liberamos el turno.</p></div>`;
+      <p style="color:#9FB3A8">Si no pueden venir, avisen así liberamos el turno.</p></div>`;
   }catch(e){
     btn.disabled=false; btn.innerText='✅ RESERVAR TURNO';
     alert('Hubo un error. Probá de nuevo.');
@@ -86,7 +106,7 @@ window.reservar=async()=>{
 };
 onSnapshot(collection(db,"turnos_diaz"),s=>{
   ocupados=[];
-  s.forEach(d=>{ let t=d.data(); if(t.estado!=='CANCELADO') ocupados.push(t); });
+  s.forEach(d=>{let t=d.data(); if(t.estado!=='CANCELADO') ocupados.push(t);});
   renderDias(); renderHoras();
 });
 </script>
@@ -98,25 +118,36 @@ button{cursor:pointer;border:0;border-radius:12px;padding:12px;font-weight:900}
 .dia{width:100%;text-align:left;background:#151F1B;color:#fff;border:2px solid #25332C;margin:4px 0;font-size:16px;text-transform:capitalize}
 .dia.sel{border-color:#00E676;background:#0E3B22}
 .dia:disabled{opacity:.35;cursor:default}
-.grillaHoras{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.hora{background:#0E3B22;color:#00E676;border:1px solid #00E676}
+.grillaHoras{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.hora{background:#0E3B22;color:#00E676;border:1px solid #00E676;font-size:16px}
 .hora.sel{background:#00E676;color:#000}
 .hora:disabled{background:#222;color:#666;border-color:#333;cursor:default}
-input{width:100%;padding:12px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px;font-size:16px}
+input,select{width:100%;padding:12px;margin:5px 0;background:#0B0F0D;color:#fff;border:2px solid #25332C;border-radius:10px;font-size:16px}
 #btnReservar{width:100%;background:#00E676;color:#000;font-size:17px;margin-top:10px}
 </style></head><body>
 <h1>🧠 Dr. Díaz Basanta</h1>
-<p style="color:#9FB3A8">Neurología - Elegí tu turno</p>
-<h3>1. Elegí el día</h3>
-<div id="dias">Cargando días...</div>
+<p style="color:#9FB3A8">Neurología infantil · Elegí tu turno</p>
+<h3>1. Elegí la obra social</h3>
+<select id="os" onchange="elegirOS()">
+  <option value="">-- Seleccionar --</option>
+  <option>IOMA</option><option>OSDE</option><option>SWISS MEDICAL</option>
+  <option>GALENO</option><option>UNION PERSONAL</option><option>OSPE</option>
+  <option>IOSFA</option><option>BANCO PROVINCIA</option><option>CASA</option>
+  <option>ATSA</option><option>ACCORD SALUD</option><option>ACA SALUD</option>
+  <option>WIRI SALUD</option><option>PERSONAL DE FARMACIA</option>
+  <option>OTRA (A.M.P.)</option><option>PARTICULAR</option>
+</select>
+<div id="sedes"></div>
+<div id="dias"></div>
 <div id="horas"></div>
 <div id="formulario" class="caja" style="display:none;margin-top:16px">
-  <h3>2. Tus datos</h3>
+  <h3>5. Datos del paciente</h3>
   <p id="resumen" style="color:#00E676;font-weight:900"></p>
-  <input id="nombre" placeholder="Nombre y apellido">
-  <input id="dni" inputmode="numeric" placeholder="DNI sin puntos">
-  <input id="tel" inputmode="tel" placeholder="Teléfono / WhatsApp">
-  <input id="os" placeholder="Obra social (si no tenés, dejalo vacío)">
+  <input id="paciente" placeholder="Nombre y apellido del paciente">
+  <input id="edad" placeholder="Edad (ej: 7 años)">
+  <input id="dni" inputmode="numeric" placeholder="DNI del paciente sin puntos">
+  <input id="adulto" placeholder="Nombre del adulto responsable">
+  <input id="tel" inputmode="tel" placeholder="Teléfono / WhatsApp del adulto">
   <input id="motivo" placeholder="Motivo de la consulta (opcional)">
   <button id="btnReservar" onclick="reservar()">✅ RESERVAR TURNO</button>
 </div>
