@@ -10,14 +10,14 @@ const db=getFirestore(initializeApp(cfg));
 // ===== CONFIGURACIÓN: ajustar cuando Díaz Basanta confirme días y horarios =====
 const SEDES=[
  {id:'49', nombre:'SENDA Calle 49', direccion:'Calle 49 N° 1028, La Plata',
-  dias:[3], horas:['08:00','09:00','10:00'], soloIOMA:false},          // 3 = miércoles
+  dias:[3], horas:['08:00','09:00','10:00'], soloIOMA:false},
  {id:'56', nombre:'SENDA Calle 56', direccion:'Calle 56 N° 1321, La Plata',
-  dias:[4], horas:['08:00','09:00','10:00'], soloIOMA:true}            // 4 = jueves (DE EJEMPLO, a confirmar)
+  dias:[4], horas:['08:00','09:00','10:00'], soloIOMA:true}
 ];
 const DIAS_A_MOSTRAR=90;
 // ===============================================================================
 
-let ocupados=[], osSel='', sedeSel=null, fechaSel='', horaSel='';
+let ocupados=[], bloqueos=[], osSel='', sedeSel=null, fechaSel='', horaSel='';
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function libre(f,h){return !ocupados.some(o=>o.sede===sedeSel.id&&o.fecha===f&&o.hora===h);}
 
@@ -46,10 +46,12 @@ function renderDias(){
   for(let i=0;i<DIAS_A_MOSTRAR;i++){
     let d=new Date(hoy); d.setDate(hoy.getDate()+i);
     if(!sedeSel.dias.includes(d.getDay())) continue;
-    let f=iso(d), libres=sedeSel.horas.filter(h=>libre(f,h)).length;
+    let f=iso(d);
+    let bloqueado=bloqueos.some(b=>b.fecha===f&&b.sede===sedeSel.id);
+    let libres=bloqueado?0:sedeSel.horas.filter(h=>libre(f,h)).length;
     let nombre=d.toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'});
     html+=`<button class="dia ${fechaSel===f?'sel':''}" ${libres===0?'disabled':''} onclick="elegirDia('${f}')">
-      ${nombre}<br><small>${libres===0?'Completo':libres+' horarios libres'}</small></button>`;
+      ${nombre}<br><small>${bloqueado?'No atiende este día':libres===0?'Completo':libres+' horarios libres'}</small></button>`;
   }
   document.getElementById('dias').innerHTML=html;
 }
@@ -108,6 +110,11 @@ onSnapshot(collection(db,"turnos_diaz"),s=>{
   ocupados=[];
   s.forEach(d=>{let t=d.data(); if(t.estado!=='CANCELADO') ocupados.push(t);});
   renderDias(); renderHoras();
+});
+onSnapshot(collection(db,"bloqueos_diaz"),s=>{
+  bloqueos=[];
+  s.forEach(d=>bloqueos.push(d.data()));
+  renderDias();
 });
 </script>
 <style>
